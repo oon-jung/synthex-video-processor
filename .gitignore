@@ -1,0 +1,28 @@
+# SAM2/SAM3 model repos (large, clone separately)
+sam2_repo/
+SAM3_CPU/
+
+# Runtime data
+backend/uploads/
+backend/outputs/
+backend/frames/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+
+# macOS
+.DS_Store
+._*
+
+# Claude Code
+.claude/
+
+# IDE
+.vscode/
+.idea/
+docs/

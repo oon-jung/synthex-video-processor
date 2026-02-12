@@ -1,0 +1,2592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SYNTHEX — Generative Video Processor</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@300;500;700;900&display=swap');
+
+  :root {
+    --accent: #c8ff00;
+    --bg: #09090b;
+    --surface: #111113;
+    --surface2: #18181b;
+    --border: #27272a;
+    --text: #fafafa;
+    --text2: #a1a1aa;
+    --text3: #52525b;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:'DM Mono',monospace; min-height:100vh; overflow-x:hidden; }
+
+  /* ===== HEADER ===== */
+  .header {
+    padding:14px 24px; display:flex; align-items:center; justify-content:space-between;
+    border-bottom:1px solid var(--border); background:var(--bg);
+    position:sticky; top:0; z-index:100; backdrop-filter:blur(12px);
+  }
+  .header-left { display:flex; align-items:center; gap:16px; }
+  .logo-mark {
+    width:32px; height:32px; background:var(--accent); border-radius:6px;
+    display:flex; align-items:center; justify-content:center;
+    font-family:'Outfit',sans-serif; font-weight:900; font-size:16px; color:#000;
+  }
+  .logo-text { font-family:'Outfit',sans-serif; font-weight:700; font-size:15px; letter-spacing:3px; color:var(--text); }
+  .logo-ver { font-size:10px; color:var(--text3); letter-spacing:1px; margin-left:8px; }
+
+  /* ===== UPLOAD ===== */
+  .upload-section { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:70vh; padding:40px 24px; }
+  .upload-section.hidden { display:none; }
+
+  .upload-zone {
+    width:100%; max-width:640px; border:1.5px dashed var(--border); border-radius:20px;
+    padding:60px 40px; text-align:center; cursor:pointer; transition:all 0.3s;
+    position:relative; overflow:hidden;
+  }
+  .upload-zone::before {
+    content:''; position:absolute; inset:0; border-radius:20px;
+    background:radial-gradient(ellipse at center, rgba(200,255,0,0.03) 0%, transparent 70%);
+    pointer-events:none; opacity:0; transition:opacity 0.3s;
+  }
+  .upload-zone:hover { border-color:var(--accent); }
+  .upload-zone:hover::before { opacity:1; }
+  .upload-zone.dragover { border-color:var(--accent); background:rgba(200,255,0,0.03); }
+
+  .upload-icon-wrap {
+    width:72px; height:72px; margin:0 auto 28px; border-radius:50%;
+    background:var(--surface2); display:flex; align-items:center; justify-content:center;
+    border:1px solid var(--border);
+  }
+  .upload-icon-wrap svg { width:28px; height:28px; stroke:var(--accent); fill:none; stroke-width:1.5; }
+
+  .upload-title { font-family:'Outfit',sans-serif; font-size:22px; font-weight:700; margin-bottom:12px; }
+  .upload-desc { font-size:12px; color:var(--text3); line-height:1.8; }
+  .upload-desc em { color:var(--accent); font-style:normal; font-weight:500; }
+  #fileInput { display:none; }
+
+  /* ===== PROCESS ===== */
+  .process-section { display:none; padding:0; }
+  .process-section.active { display:flex; gap:0; }
+
+  .main-panel { flex:1; min-width:0; padding:16px 20px; }
+  .side-panel {
+    width:280px; min-width:280px; border-left:1px solid var(--border);
+    padding:16px; overflow-y:auto; max-height:calc(100vh - 52px);
+    background:var(--surface);
+  }
+
+  /* Canvas */
+  .canvas-area { position:relative; background:#000; border-radius:10px; overflow:hidden; margin-bottom:12px; border:1px solid var(--border); }
+  .canvas-area canvas { display:block; width:100%; height:auto; }
+  #sourceVideo { display:none; }
+
+  /* Playback */
+  .playback { display:flex; align-items:center; gap:10px; margin-bottom:16px; padding:0 4px; }
+  .play-btn {
+    width:36px; height:36px; border-radius:50%; background:var(--accent); border:none;
+    cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all 0.15s;
+    flex-shrink:0;
+  }
+  .play-btn:hover { transform:scale(1.08); filter:brightness(1.1); }
+  .play-btn svg { width:14px; height:14px; fill:#000; }
+
+  .timeline-wrap { flex:1; display:flex; flex-direction:column; gap:2px; }
+  .timeline { height:6px; background:var(--surface2); border-radius:3px; cursor:pointer; position:relative; overflow:hidden; }
+  .timeline-fill { height:100%; background:var(--accent); border-radius:3px; width:0%; transition:width 0.1s; }
+  .time-row { display:flex; justify-content:space-between; }
+  .time-txt { font-size:10px; color:var(--text3); }
+
+  /* Side Panel Sections */
+  .sp-section { margin-bottom:20px; }
+  .sp-title {
+    font-family:'Outfit',sans-serif; font-size:11px; font-weight:700;
+    text-transform:uppercase; letter-spacing:2px; color:var(--text3);
+    margin-bottom:10px; padding-bottom:6px; border-bottom:1px solid var(--border);
+  }
+
+  .sp-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+  .sp-label { font-size:10px; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; min-width:50px; }
+  .sp-val { font-size:11px; color:var(--accent); font-weight:500; min-width:28px; text-align:right; }
+
+  input[type="range"] {
+    -webkit-appearance:none; appearance:none; flex:1;
+    height:3px; background:var(--border); border-radius:2px; outline:none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance:none; appearance:none;
+    width:12px; height:12px; border-radius:50%; background:var(--accent); cursor:pointer;
+    box-shadow:0 0 6px rgba(200,255,0,0.3);
+  }
+
+  input[type="color"] {
+    -webkit-appearance:none; appearance:none;
+    width:28px; height:28px; border:2px solid var(--border); border-radius:6px;
+    cursor:pointer; background:none; padding:0;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding:2px; }
+  input[type="color"]::-webkit-color-swatch { border:none; border-radius:3px; }
+
+  /* Aspect Ratio Buttons */
+  .ar-group { display:flex; gap:4px; }
+  .ar-btn {
+    flex:1; padding:6px 0; border:1px solid var(--border); border-radius:6px;
+    background:transparent; color:var(--text3); font-family:'DM Mono',monospace;
+    font-size:10px; cursor:pointer; transition:all 0.15s; text-align:center;
+  }
+  .ar-btn.active { background:var(--accent); color:#000; border-color:var(--accent); font-weight:700; }
+  .ar-btn:hover:not(.active) { border-color:var(--text3); color:var(--text); }
+
+  /* Segmentation Mode Buttons */
+  .seg-group { display:flex; gap:4px; margin-bottom:10px; }
+  .seg-btn {
+    flex:1; padding:8px 4px; border:1px solid var(--border); border-radius:6px;
+    background:transparent; color:var(--text3); font-family:'DM Mono',monospace;
+    font-size:9px; cursor:pointer; transition:all 0.15s; text-align:center; line-height:1.4;
+  }
+  .seg-btn.active { background:var(--accent); color:#000; border-color:var(--accent); font-weight:700; }
+  .seg-btn:hover:not(.active) { border-color:var(--text3); color:var(--text); }
+
+  .sam3-config { display:none; margin-top:8px; }
+  .sam3-config.visible { display:block; }
+  .sam3-config input[type="text"] {
+    width:100%; padding:6px 8px; background:var(--bg); border:1px solid var(--border);
+    border-radius:6px; color:var(--text); font-family:'DM Mono',monospace; font-size:10px;
+    outline:none; margin-bottom:6px;
+  }
+  .sam3-config input[type="text"]:focus { border-color:var(--accent); }
+
+  .sam3-status {
+    padding:6px 8px; border-radius:6px; font-size:9px; line-height:1.5;
+    background:var(--bg); border:1px solid var(--border); color:var(--text3);
+    display:none;
+  }
+  .sam3-status.visible { display:block; }
+  .sam3-status .progress-bar {
+    height:4px; background:var(--border); border-radius:2px; margin-top:4px; overflow:hidden;
+  }
+  .sam3-status .progress-fill {
+    height:100%; background:var(--accent); width:0%; transition:width 0.3s;
+  }
+
+  /* Scene Thumbnails */
+  .scene-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:8px 0; max-height:260px; overflow-y:auto; }
+  .scene-thumb {
+    position:relative; border:2px solid var(--border); border-radius:6px;
+    overflow:hidden; cursor:pointer; transition:all 0.15s; aspect-ratio:16/9;
+  }
+  .scene-thumb:hover { border-color:var(--text3); }
+  .scene-thumb.selected { border-color:var(--accent); box-shadow:0 0 8px rgba(200,255,0,0.3); }
+  .scene-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .scene-thumb .scene-label {
+    position:absolute; bottom:0; left:0; right:0;
+    padding:2px 4px; background:rgba(0,0,0,0.7);
+    font-size:8px; color:var(--text2); text-align:center;
+  }
+  .scene-thumb.processed::after {
+    content:''; position:absolute; top:4px; right:4px;
+    width:16px; height:16px; border-radius:50%; background:var(--accent);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E");
+    background-size:12px; background-position:center; background-repeat:no-repeat;
+  }
+
+  /* Point Select Panel */
+  .point-panel { margin-top:8px; padding:8px; background:var(--bg); border:1px solid var(--border); border-radius:6px; display:none; }
+  .point-panel.visible { display:block; }
+  .point-panel .pp-info { font-size:9px; color:var(--text3); margin-bottom:6px; line-height:1.5; }
+  .point-panel .pp-info em { color:var(--accent); font-style:normal; }
+  .point-panel .pp-row { display:flex; gap:4px; margin-top:6px; }
+  .point-panel .pp-count { font-size:10px; color:var(--text2); margin-bottom:4px; }
+
+  /* Buttons */
+  .btn {
+    padding:8px 16px; border:none; border-radius:6px;
+    font-family:'DM Mono',monospace; font-size:10px; font-weight:500;
+    cursor:pointer; transition:all 0.15s; letter-spacing:0.5px; text-transform:uppercase;
+    display:inline-flex; align-items:center; gap:6px;
+  }
+  .btn-accent { background:var(--accent); color:#000; }
+  .btn-accent:hover { filter:brightness(1.1); transform:translateY(-1px); }
+  .btn-accent:disabled { background:var(--border); color:var(--text3); cursor:not-allowed; transform:none; filter:none; }
+  .btn-ghost { background:transparent; color:var(--text2); border:1px solid var(--border); }
+  .btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-danger { background:transparent; color:#ef4444; border:1px solid #7f1d1d; }
+  .btn-danger:hover { background:#7f1d1d; color:#fca5a5; }
+
+  .btn-row { display:flex; gap:6px; flex-wrap:wrap; }
+
+  /* Music Section */
+  .music-bar {
+    display:flex; align-items:center; gap:8px; padding:8px 10px;
+    background:var(--bg); border-radius:8px; border:1px solid var(--border); margin-bottom:8px;
+  }
+  .music-bar .music-icon { font-size:14px; flex-shrink:0; }
+  .music-name { font-size:10px; color:var(--text2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  .music-vol { width:60px; }
+
+  .file-pick-btn {
+    width:100%; padding:10px; border:1px dashed var(--border); border-radius:8px;
+    background:transparent; color:var(--text3); font-family:'DM Mono',monospace;
+    font-size:10px; cursor:pointer; transition:all 0.15s; text-align:center;
+  }
+  .file-pick-btn:hover { border-color:var(--accent); color:var(--accent); }
+  #musicInput { display:none; }
+
+  /* Export progress */
+  .export-progress {
+    display:none; margin-top:8px; padding:8px 10px;
+    background:var(--bg); border:1px solid var(--border); border-radius:6px;
+  }
+  .export-progress.active { display:block; }
+  .export-bar { height:4px; background:var(--border); border-radius:2px; overflow:hidden; margin-top:6px; }
+  .export-bar-fill { height:100%; background:var(--accent); width:0%; transition:width 0.2s; }
+  .export-label { font-size:9px; color:var(--text3); }
+
+  /* Loading */
+  .loading-overlay {
+    position:fixed; inset:0; background:rgba(0,0,0,0.95);
+    display:none; align-items:center; justify-content:center;
+    z-index:999; flex-direction:column; gap:20px;
+  }
+  .loading-overlay.active { display:flex; }
+  .loading-ring {
+    width:48px; height:48px; border:2px solid var(--border);
+    border-top-color:var(--accent); border-radius:50%;
+    animation:spin 0.7s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg);} }
+  .loading-text { font-size:12px; color:var(--text2); letter-spacing:2px; text-transform:uppercase; }
+  .loading-sub { font-size:11px; color:var(--text3); max-width:360px; text-align:center; line-height:1.6; }
+
+  /* Status */
+  .status-bar {
+    display:flex; align-items:center; gap:8px; padding:8px 12px;
+    background:var(--surface); border-radius:6px; border:1px solid var(--border);
+    margin-bottom:12px; font-size:10px; color:var(--text3);
+  }
+  .status-dot { width:6px; height:6px; border-radius:50%; background:var(--border); flex-shrink:0; }
+  .status-dot.ready { background:var(--accent); box-shadow:0 0 6px rgba(200,255,0,0.4); }
+  .status-dot.processing { background:#f97316; animation:pulse 1s ease infinite; }
+  .status-dot.recording { background:#ef4444; animation:pulse 0.5s ease infinite; }
+  .status-dot.sam3 { background:#8b5cf6; animation:pulse 1.5s ease infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;}50%{opacity:0.3;} }
+
+  .log-console {
+    margin-top:12px; padding:8px; background:var(--bg); border:1px solid var(--border);
+    border-radius:6px; max-height:80px; overflow-y:auto; font-size:9px; line-height:1.7; color:var(--text3);
+  }
+  .log-console .ok { color:var(--accent); }
+  .log-console .err { color:#ef4444; }
+
+  /* Responsive */
+  @media(max-width:900px) {
+    .process-section.active { flex-direction:column; }
+    .side-panel { width:100%; min-width:unset; border-left:none; border-top:1px solid var(--border); max-height:unset; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo-mark">V</div>
+    <span class="logo-text">SYNTHEX</span>
+    <span class="logo-ver">v0.9</span>
+  </div>
+  <div style="font-size:10px;color:var(--text3);letter-spacing:1px;">CREATIVE VIDEO PROCESSOR</div>
+</div>
+
+<div class="main-container" style="max-width:1600px;margin:0 auto;">
+  <!-- UPLOAD -->
+  <div class="upload-section" id="uploadSection">
+    <div class="upload-zone" id="uploadZone">
+      <div class="upload-icon-wrap">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="upload-title">영상을 업로드하세요</div>
+      <div class="upload-desc">
+        드래그 & 드롭 또는 클릭<br>
+        <em>MP4 · WebM · MOV</em> 지원<br><br>
+        인물 분리 → 다이나믹 픽셀아트 + 코드 오버레이
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="video/*">
+  </div>
+
+  <!-- PROCESS -->
+  <div class="process-section" id="processSection">
+    <div class="main-panel">
+      <div class="status-bar">
+        <div class="status-dot" id="statusDot"></div>
+        <span id="statusText">준비 중...</span>
+      </div>
+
+      <div class="canvas-area">
+        <canvas id="outputCanvas"></canvas>
+      </div>
+
+      <div class="playback">
+        <button class="play-btn" id="playBtn">
+          <svg viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21" id="playIcon"/></svg>
+        </button>
+        <div class="timeline-wrap">
+          <div class="timeline" id="timeline"><div class="timeline-fill" id="timelineFill"></div></div>
+          <div class="time-row">
+            <span class="time-txt" id="timeCur">0:00</span>
+            <span class="time-txt" id="timeDur">0:00</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-accent" id="captureBtn">📷 캡처</button>
+        <button class="btn btn-accent" id="recordBtn">⏺ 영상 녹화</button>
+        <button class="btn btn-accent" id="gifBtn">🎞 GIF 녹화</button>
+        <button class="btn btn-ghost" id="newVideoBtn">새 영상</button>
+      </div>
+
+      <!-- Export Progress -->
+      <div class="export-progress" id="exportProgress">
+        <span class="export-label" id="exportLabel">GIF 생성 중...</span>
+        <div class="export-bar"><div class="export-bar-fill" id="exportBarFill"></div></div>
+      </div>
+
+      <div class="log-console" id="logEl"></div>
+    </div>
+
+    <!-- SIDE PANEL -->
+    <div class="side-panel">
+      <!-- Segmentation Mode -->
+      <div class="sp-section">
+        <div class="sp-title">세그멘테이션</div>
+        <div class="seg-group">
+          <button class="seg-btn active" id="segMediaPipe" data-seg="mediapipe">MediaPipe<br><span style="font-size:8px;opacity:0.7">실시간</span></button>
+          <button class="seg-btn" id="segSAM2" data-seg="sam3">SAM2<br><span style="font-size:8px;opacity:0.7">고품질</span></button>
+        </div>
+        <div class="sam3-config" id="sam3Config">
+          <input type="text" id="sam3Url" value="http://localhost:8000" placeholder="Backend URL">
+          <!-- Step 1: Analyze -->
+          <button class="btn btn-accent" id="sam3AnalyzeBtn" style="width:100%;justify-content:center;margin-bottom:6px;">씬 분석 시작</button>
+          <div class="sam3-status" id="sam3Status">
+            <span id="sam3StatusText">대기 중...</span>
+            <div class="progress-bar"><div class="progress-fill" id="sam3ProgressFill"></div></div>
+          </div>
+          <!-- Step 2: Scene Thumbnails -->
+          <div class="scene-grid" id="sceneGrid" style="display:none;"></div>
+          <!-- Step 3: Point Selection Panel -->
+          <div class="point-panel" id="pointPanel">
+            <div class="pp-info">프레임 <em id="ppFrameNum">-</em> | 씬 <em id="ppSceneNum">-</em> | 스트로크 <em id="ppStrokeCount">0</em>개</div>
+            <div class="pp-info">좌드래그=포함(녹색) · 우드래그=제외(빨강)</div>
+            <div class="pp-row" style="align-items:center;">
+              <span style="font-size:9px;color:var(--text3);white-space:nowrap;">브러쉬</span>
+              <input type="range" id="ppBrushSize" min="5" max="40" value="15" style="flex:1;">
+              <span style="font-size:9px;color:var(--text2);min-width:20px;" id="ppBrushVal">15</span>
+            </div>
+            <div class="pp-row">
+              <button class="btn btn-ghost" id="ppUndoBtn" style="flex:1;justify-content:center;font-size:9px;">스트로크 되돌리기</button>
+              <button class="btn btn-ghost" id="ppClearBtn" style="flex:1;justify-content:center;font-size:9px;">초기화</button>
+            </div>
+            <button class="btn btn-accent" id="ppConfirmBtn" style="width:100%;justify-content:center;margin-top:6px;">마스크 확인 & 이 씬 전파</button>
+          </div>
+          <!-- Legacy button (hidden, for backward compat) -->
+          <button class="btn btn-ghost" id="sam3ProcessBtn" style="width:100%;justify-content:center;margin-top:6px;display:none;">레거시: 전체 프레임 처리</button>
+        </div>
+      </div>
+
+      <!-- Aspect Ratio -->
+      <div class="sp-section">
+        <div class="sp-title">화면 비율</div>
+        <div class="ar-group">
+          <button class="ar-btn" data-ar="original">원본</button>
+          <button class="ar-btn" data-ar="16:9">16:9</button>
+          <button class="ar-btn active" data-ar="9:16">9:16</button>
+          <button class="ar-btn" data-ar="1:1">1:1</button>
+        </div>
+      </div>
+
+      <!-- Upscale -->
+      <div class="sp-section">
+        <div class="sp-title">해상도</div>
+        <div class="ar-group">
+          <button class="ar-btn res-btn" data-res="0.5">0.5x</button>
+          <button class="ar-btn res-btn active" data-res="1">1x</button>
+          <button class="ar-btn res-btn" data-res="1.5">1.5x</button>
+          <button class="ar-btn res-btn" data-res="2">2x</button>
+        </div>
+      </div>
+
+      <!-- Render Mode -->
+      <div class="sp-section">
+        <div class="sp-title">렌더 모드</div>
+        <div class="sp-row" style="gap:6px">
+          <button class="ar-btn render-mode-btn active" data-rm="pixel">픽셀</button>
+          <button class="ar-btn render-mode-btn" data-rm="halftone">하프톤</button>
+          <button class="ar-btn render-mode-btn" data-rm="dither">디더</button>
+        </div>
+        <div class="sp-row"><span class="sp-label">크기</span><input type="range" id="rPixel" min="4" max="32" value="12"><span class="sp-val" id="vPixel">12</span></div>
+        <div class="sp-row"><span class="sp-label">어둡기</span><input type="range" id="rDark" min="10" max="90" value="30"><span class="sp-val" id="vDark">30</span></div>
+        <div class="sp-row"><span class="sp-label">팝핑</span><input type="range" id="rPop" min="1" max="20" value="8"><span class="sp-val" id="vPop">8</span></div>
+        <div class="sp-row"><span class="sp-label">밀도</span><input type="range" id="rDensity" min="10" max="100" value="60"><span class="sp-val" id="vDensity">60</span></div>
+      </div>
+
+      <!-- Colors -->
+      <div class="sp-section">
+        <div class="sp-title">색상</div>
+        <div class="sp-row"><span class="sp-label">배경</span><input type="color" id="bgColor" value="#c0c0c0"></div>
+        <div class="sp-row"><span class="sp-label">악센트</span><input type="color" id="accentColor" value="#c8ff00"></div>
+        <div class="sp-row"><span class="sp-label">악센트 %</span><input type="range" id="rLime" min="0" max="20" value="3"><span class="sp-val" id="vLime">3</span></div>
+      </div>
+
+      <!-- Color Filter -->
+      <div class="sp-section">
+        <div class="sp-title">컬러 필터</div>
+        <div class="sp-row" style="gap:2px;">
+          <button class="ar-btn filter-mode-btn active" data-fm="off" style="flex:1;font-size:9px;">OFF</button>
+          <button class="ar-btn filter-mode-btn" data-fm="solid" style="flex:1;font-size:9px;">단색</button>
+          <button class="ar-btn filter-mode-btn" data-fm="gradient" style="flex:1;font-size:9px;">그라디언트</button>
+        </div>
+        <div id="filterControls" style="display:none;margin-top:6px;">
+          <div class="sp-row"><span class="sp-label">색상 1</span><input type="color" id="filterColor1" value="#ff0066"></div>
+          <div class="sp-row" id="filterColor2Row"><span class="sp-label">색상 2</span><input type="color" id="filterColor2" value="#0066ff"></div>
+          <div class="sp-row" id="filterDirRow" style="gap:2px;">
+            <span class="sp-label">방향</span>
+            <button class="ar-btn filter-dir-btn active" data-fd="vertical" style="flex:1;font-size:8px;">↕</button>
+            <button class="ar-btn filter-dir-btn" data-fd="horizontal" style="flex:1;font-size:8px;">↔</button>
+            <button class="ar-btn filter-dir-btn" data-fd="diagonal" style="flex:1;font-size:8px;">⤡</button>
+            <button class="ar-btn filter-dir-btn" data-fd="radial" style="flex:1;font-size:8px;">◎</button>
+          </div>
+          <div class="sp-row"><span class="sp-label">강도</span><input type="range" id="rFilterAlpha" min="0" max="100" value="30"><span class="sp-val" id="vFilterAlpha">30</span></div>
+          <div class="sp-row">
+            <span class="sp-label">대상</span>
+            <button class="ar-btn filter-target-btn active" data-ft="person" style="flex:1;font-size:9px;">인물</button>
+            <button class="ar-btn filter-target-btn" data-ft="all" style="flex:1;font-size:9px;">전체</button>
+          </div>
+          <div class="sp-row"><span class="sp-label">블렌드</span>
+            <select id="filterBlend" style="flex:1;background:var(--bg2);color:var(--text1);border:1px solid var(--border);border-radius:4px;font-size:9px;padding:2px 4px;font-family:'DM Mono',monospace;">
+              <option value="normal">Normal</option>
+              <option value="multiply">Multiply</option>
+              <option value="screen">Screen</option>
+              <option value="overlay" selected>Overlay</option>
+              <option value="soft-light">Soft Light</option>
+              <option value="color">Color</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Overlays -->
+      <div class="sp-section">
+        <div class="sp-title">오버레이</div>
+        <div class="sp-row"><span class="sp-label">코드</span><input type="range" id="rOverlay" min="0" max="10" value="5"><span class="sp-val" id="vOverlay">5</span></div>
+        <div class="sp-row"><span class="sp-label">패널</span><input type="range" id="rPanels" min="0" max="8" value="4"><span class="sp-val" id="vPanels">4</span></div>
+      </div>
+
+      <!-- Audio -->
+      <div class="sp-section">
+        <div class="sp-title">오디오</div>
+        <div class="sp-row"><span class="sp-label">원본</span><input type="range" id="rVideoVol" min="0" max="100" value="80"><span class="sp-val" id="vVideoVol">80</span></div>
+        <div id="musicInfo" style="display:none;">
+          <div class="music-bar">
+            <span class="music-icon">♪</span>
+            <span class="music-name" id="musicName">-</span>
+            <button class="btn btn-ghost" id="musicPlayBtn" style="padding:4px 8px;font-size:9px;">▶</button>
+          </div>
+          <div class="sp-row"><span class="sp-label">BGM</span><input type="range" id="rVol" min="0" max="100" value="70"><span class="sp-val" id="vVol">70</span></div>
+          <button class="btn btn-ghost" id="removeMusic" style="width:100%;justify-content:center;margin-top:4px;font-size:9px;">음악 제거</button>
+        </div>
+        <button class="file-pick-btn" id="musicPickBtn">+ 배경음악 추가 (MP3, WAV)</button>
+        <input type="file" id="musicInput" accept="audio/*">
+      </div>
+
+      <!-- Reset -->
+      <div class="sp-section">
+        <button class="btn btn-ghost" id="resetBtn" style="width:100%;justify-content:center;">설정 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <video id="sourceVideo" crossorigin="anonymous" playsinline></video>
+  <canvas id="segCanvas" style="display:none;"></canvas>
+  <canvas id="srcCanvas" style="display:none;"></canvas>
+  <audio id="bgMusic" loop></audio>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-ring"></div>
+  <div class="loading-text" id="loadingText">초기화 중...</div>
+  <div class="loading-sub" id="loadingSub"></div>
+</div>
+
+<script type="module">
+import { ImageSegmenter, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs";
+(function(){
+
+// ===== LOG =====
+const logEl=document.getElementById('logEl');
+function log(m,t=''){logEl.innerHTML+=`<div class="${t}">[${new Date().toLocaleTimeString()}] ${m}</div>`;logEl.scrollTop=logEl.scrollHeight;}
+
+// ===== STATE =====
+let seg=null,modelReady=false,isPlaying=false;
+let animId=null,lastMask=null,frameCount=0,busy=false,maskInverted=false;
+
+// Segmentation mode: 'mediapipe' or 'sam3'
+let segMode='mediapipe';
+// SAM2 state
+let sam3JobId=null;
+let sam3Masks=[];        // Array of ImageData for each frame
+let sam3TotalFrames=0;
+let sam3Fps=0;
+let sam3Ready=false;     // true when SAM2 masks are fully loaded
+let sam3VideoFile=null;  // store the video File for upload to backend
+
+// Interactive scene-based SAM2 state
+let sam3Scenes=[];       // Scene list from backend
+let sam3PointSelectMode=false; // Whether we are in point-click mode
+let sam3SelectedFrame=null;    // Currently selected frame index
+let sam3SelectedSceneIdx=null; // Currently selected scene index
+let sam3FrameImage=null;       // Image object for the selected frame
+let sam3MaskImage=null;        // Current mask overlay image
+let sam3Points=[];             // Local point list for visualization
+let _pointSelectMapping=null;  // Canvas-to-video coordinate mapping
+
+// Brush mode state
+let sam3IsBrushing=false;       // Currently dragging brush
+let sam3BrushPoints=[];         // Points collected during current stroke
+let sam3BrushLabel=1;           // Current brush label (1=fg, 0=bg)
+let sam3Strokes=[];             // Completed strokes (for visualization)
+let sam3BrushSize=15;           // Brush visual radius (px, canvas coords)
+let sam3ProcessedScenes=new Set(); // Scene indices that have been propagated
+
+let S={
+  renderMode:'pixel',
+  pixel:12, dark:30, pop:8, density:60,
+  overlay:5, panels:4, lime:3,
+  bg:'#c0c0c0', accent:'#c8ff00',
+  ar:'9:16', res:1, videoVol:80,
+  filterMode:'off', filterColor1:'#ff0066', filterColor2:'#0066ff',
+  filterDir:'vertical', filterAlpha:30, filterTarget:'person', filterBlend:'overlay'
+};
+
+const video=document.getElementById('sourceVideo');
+const canvas=document.getElementById('outputCanvas');
+const ctx=canvas.getContext('2d',{alpha:false});
+const segC=document.getElementById('segCanvas');
+const segX=segC.getContext('2d');
+const srcC=document.getElementById('srcCanvas');
+const srcX=srcC.getContext('2d');
+const bgMusic=document.getElementById('bgMusic');
+
+// Video recording
+let mediaRecorder=null, recordedChunks=[], isRecording=false;
+
+// GIF recording
+let gifRecording=false, gifFrames=[], gifInterval=null;
+
+// Bayer 8x8 ordered dithering matrix (values 0-63)
+const bayerMatrix=new Uint8Array([
+   0,32, 8,40, 2,34,10,42,
+  48,16,56,24,50,18,58,26,
+  12,44, 4,36,14,46, 6,38,
+  60,28,52,20,62,30,54,22,
+   3,35,11,43, 1,33, 9,41,
+  51,19,59,27,49,17,57,25,
+  15,47, 7,39,13,45, 5,37,
+  63,31,55,23,61,29,53,21
+]);
+
+// Pixel grid
+let pixelGrid=null, gridCols=0, gridRows=0, prevMaskSnap=null;
+let baseVideoW=0, baseVideoH=0;
+
+function initPixelGrid(w,h,ps){
+  gridCols=Math.ceil(w/ps); gridRows=Math.ceil(h/ps);
+  pixelGrid=new Float32Array(gridCols*gridRows);
+  prevMaskSnap=null;
+}
+
+// ===== OVERLAYS =====
+let olElements=[];
+const cyberLabels=[
+  'Entropy','Flux','Decay','Drift','Noise','Signal',
+  'Fractal','Bloom','Diffusion','Warp','Corrupt','Phase',
+  'Tensor','Kernel','Mesh','Cipher','Sync','Render',
+  'Hash','Buffer','Neural','Glitch','Pulse','Vector'
+];
+function randLabel(){return cyberLabels[Math.floor(Math.random()*cyberLabels.length)];}
+
+const codeSnips=[
+  'distance=Math.sqrt(dx*dx+dy*dy);','area=width*height;',
+  'circumference=2*3.14*radius;','radian=angle*3.14/180;',
+  'pointB=(x:10,y:10);','scaleX=1;','angle=45;',
+  'dy=pointA.y-pointB.y;','velocity=distance/time;',
+  'rotation+=delta*speed;','opacity=Math.sin(t)*0.5;',
+  'noise=perlin(x*0.01,y*0.01);','radius=Math.hypot(mx,my);',
+  'viewport=(w:600);','Math.atan2(y,x);',
+  'interpolate=a+(b-a)*t;','scale=viewport/width;',
+  'volume=width*height*depth;','stroke(0,0,0);',
+  'originZ=0;','index=i*cols+j;','blend=src*a+dst*(1-a);',
+  'mapW=1000;','localX=screenX-left;','worldY=localY+offsetY;',
+  'gridX=Math.floor(posX/cellW);','pivotX=centerX;',
+  'tangentY=norm(X;','startX=(posX-startX)*0.5;',
+  'renderY=Math.round(posY/10)*10;','minY=0;',
+  'anchorX=X*0.5;','polygonSides=6;','ellipse(cx,cy,rx,ry);',
+  'dividX=(1-bias)*a;','mouseX=posX+deltaX;',
+  'borderR=Math.floor(posY/cellH);','offsetX=5;',
+  'circleX=Math.cos(angle);','dstY=posY+dy;'
+];
+
+function genOverlays(w,h){
+  olElements=[];
+  const d=S.overlay;
+  for(let i=0;i<3+d;i++){
+    olElements.push({type:'code',x:Math.random()*(w-250)+10,y:Math.random()*(h-50)+10,
+      text:codeSnips[Math.floor(Math.random()*codeSnips.length)],
+      val:(Math.random()*0.4).toFixed(7),
+      vx:(Math.random()-0.5)*1.2, vy:(Math.random()-0.5)*1.2,
+      phase:Math.random()*Math.PI*2, jumpTimer:Math.floor(Math.random()*120)+60,
+      speed:0.4+Math.random()*0.6});
+  }
+  for(let i=0;i<S.panels;i++){
+    const pw=Math.max(180,w*0.18+Math.random()*w*0.2),ph=Math.max(140,h*0.12+Math.random()*h*0.15);
+    olElements.push({type:'vidpanel',x:Math.random()*(w-pw-10)+5,y:Math.random()*(h-ph-20)+10,
+      w:pw,h:ph,sx:Math.random()*0.5,sy:Math.random()*0.5,
+      sw:0.2+Math.random()*0.3,sh:0.2+Math.random()*0.3,
+      vortex:(Math.random()).toFixed(2), vlabel:randLabel(),
+      vx:(Math.random()-0.5)*1, vy:(Math.random()-0.5)*1,
+      phase:Math.random()*Math.PI*2, jumpTimer:Math.floor(Math.random()*150)+80,
+      speed:0.3+Math.random()*0.5});
+  }
+  for(let i=0;i<Math.ceil(d/2)+1;i++){
+    const sz=Math.max(40,w*0.05+Math.random()*w*0.05);
+    olElements.push({type:'darkbox',x:Math.random()*(w-sz-10)+5,y:Math.random()*(h-sz-10)+5,
+      size:sz,sx:Math.random()*0.5,sy:Math.random()*0.5,
+      vx:(Math.random()-0.5)*1, vy:(Math.random()-0.5)*1,
+      phase:Math.random()*Math.PI*2, jumpTimer:Math.floor(Math.random()*120)+60,
+      speed:0.35+Math.random()*0.5});
+  }
+  const base=olElements.length;
+  for(let i=0;i<2+d;i++){
+    olElements.push({type:'conn',a:Math.floor(Math.random()*base),b:Math.floor(Math.random()*base)});
+  }
+}
+
+// ===== CANVAS SIZE =====
+function computeCanvasSize(){
+  let w=baseVideoW, h=baseVideoH;
+  if(S.ar==='16:9'){ h=Math.round(w*9/16); }
+  else if(S.ar==='9:16'){ h=Math.round(w*16/9); }
+  else if(S.ar==='1:1'){ h=w; }
+  const maxBase=1280;
+  const sc=Math.min(maxBase/w,1)*S.res;
+  w=Math.floor(w*sc); h=Math.floor(h*sc);
+  if(w>2560){const r=2560/w;w=2560;h=Math.floor(h*r);}
+  if(h>2560){const r=2560/h;h=2560;w=Math.floor(w*r);}
+  return {w,h};
+}
+
+function resizeCanvas(){
+  const {w,h}=computeCanvasSize();
+  canvas.width=w; canvas.height=h;
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality='high';
+  initPixelGrid(w,h,S.pixel);
+  genOverlays(w,h);
+  log(`캔버스: ${w}×${h}`,'ok');
+}
+
+// ===== isPerson =====
+function isPerson(v){return v>128;}
+
+// ===== UPDATE PIXEL GRID =====
+function updatePixelGrid(mask,w,h){
+  const ps=S.pixel,cols=gridCols,rows=gridRows;
+  const maxLife=S.pop,spawnChance=S.density/100;
+  const curSnap=new Uint8Array(cols*rows);
+
+  for(let gy=0;gy<rows;gy++){
+    for(let gx=0;gx<cols;gx++){
+      const gi=gy*cols+gx;
+      const px=Math.min(gx*ps+(ps>>1),w-1);
+      const py=Math.min(gy*ps+(ps>>1),h-1);
+      const mi=(py*w+px)*4;
+      const isP=isPerson(mask[mi])?1:0;
+      curSnap[gi]=isP;
+
+      if(isP){
+        const wasP=prevMaskSnap?prevMaskSnap[gi]:0;
+        const fresh=!wasP&&isP;
+        let neighM=false;
+        if(prevMaskSnap){
+          for(const off of [-1,1,-cols,cols]){
+            const ni=gi+off;
+            if(ni>=0&&ni<cols*rows&&prevMaskSnap[ni]!==curSnap[ni]){neighM=true;break;}
+          }
+        }
+        if(pixelGrid[gi]<=0){
+          let ch=spawnChance*0.3;
+          if(fresh)ch=Math.min(1,spawnChance*1.5);
+          else if(neighM)ch=Math.min(1,spawnChance*0.8);
+          if(Math.random()<ch)pixelGrid[gi]=maxLife*(0.5+Math.random()*0.5);
+        } else {
+          if(fresh||neighM){if(Math.random()<0.4)pixelGrid[gi]=maxLife*(0.5+Math.random()*0.5);}
+        }
+      } else {
+        if(pixelGrid[gi]>0)pixelGrid[gi]-=2;
+      }
+      if(pixelGrid[gi]>0)pixelGrid[gi]-=0.8+Math.random()*0.4;
+      if(pixelGrid[gi]<0)pixelGrid[gi]=0;
+    }
+  }
+  prevMaskSnap=curSnap;
+}
+
+// ===== DRAW SCENE =====
+function drawScene(maskData){
+  const w=canvas.width,h=canvas.height,ps=S.pixel;
+  const darkMul=S.dark/100;
+  const mask=maskData.data;
+
+  srcC.width=w;srcC.height=h;
+  const vw=video.videoWidth,vh=video.videoHeight;
+  const vAR=vw/vh, cAR=w/h;
+  let sx=0,sy=0,sw=vw,sh=vh;
+  if(vAR>cAR){const nw=vh*cAR;sx=(vw-nw)/2;sw=nw;}
+  else{const nh=vw/cAR;sy=(vh-nh)/2;sh=nh;}
+  srcX.drawImage(video,sx,sy,sw,sh,0,0,w,h);
+  const src=srcX.getImageData(0,0,w,h);
+  const sD=src.data;
+
+  const bgHex=S.bg;
+  const bgR=parseInt(bgHex.slice(1,3),16);
+  const bgG=parseInt(bgHex.slice(3,5),16);
+  const bgB=parseInt(bgHex.slice(5,7),16);
+
+  const limePct=S.lime/100;
+  const accent=S.accent;
+
+  if(S.renderMode==='halftone'){
+    // === HALFTONE MODE ===
+    ctx.fillStyle=bgHex;
+    ctx.fillRect(0,0,w,h);
+    const cellSize=ps;
+    const maxR=cellSize*0.48;
+    const htCols=Math.ceil(w/cellSize);
+    const htRows=Math.ceil(h/cellSize);
+    for(let gy=0;gy<htRows;gy++){
+      for(let gx=0;gx<htCols;gx++){
+        const cx=gx*cellSize+cellSize/2;
+        const cy=gy*cellSize+cellSize/2;
+        const mi=(Math.min(Math.floor(cy),h-1)*w+Math.min(Math.floor(cx),w-1))*4;
+        if(!isPerson(mask[mi]))continue;
+        let r=0,g=0,b=0,cnt=0;
+        const y0=gy*cellSize,y1=Math.min(y0+cellSize,h);
+        const x0=gx*cellSize,x1=Math.min(x0+cellSize,w);
+        for(let by=y0;by<y1;by++){
+          for(let bx=x0;bx<x1;bx++){
+            const si=(by*w+bx)*4;
+            r+=sD[si];g+=sD[si+1];b+=sD[si+2];cnt++;
+          }
+        }
+        r=Math.floor(r/cnt*darkMul);
+        g=Math.floor(g/cnt*darkMul);
+        b=Math.floor(b/cnt*darkMul);
+        const luma=(0.299*r+0.587*g+0.114*b)/255;
+        const radius=(1-luma)*maxR;
+        if(radius<0.3)continue;
+        const hash=((gx*7919+gy*104729)&0xFFFF)/0xFFFF;
+        if(hash<limePct){
+          ctx.fillStyle=accent;
+        } else {
+          ctx.fillStyle=`rgb(${r},${g},${b})`;
+        }
+        ctx.beginPath();
+        ctx.arc(cx,cy,radius,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+  } else if(S.renderMode==='dither'){
+    // === DITHER MODE (Ordered Bayer) ===
+    const outImg=ctx.createImageData(w,h);
+    const oD=outImg.data;
+    const scale=Math.max(1,Math.round(ps/4));
+    const levels=Math.max(2,Math.round(2+(S.density-10)*8/90));
+    const lvlStep=255/(levels-1);
+    const acR=parseInt(accent.slice(1,3),16);
+    const acG=parseInt(accent.slice(3,5),16);
+    const acB=parseInt(accent.slice(5,7),16);
+    for(let y=0;y<h;y++){
+      for(let x=0;x<w;x++){
+        const i=(y*w+x)*4;
+        if(isPerson(mask[i])){
+          const bx=Math.floor(x/scale)%8;
+          const by=Math.floor(y/scale)%8;
+          const threshold=bayerMatrix[by*8+bx]/64;
+          let r=sD[i]*darkMul;
+          let g=sD[i+1]*darkMul;
+          let b=sD[i+2]*darkMul;
+          r=Math.min(255,Math.max(0,Math.round(Math.min(levels-1,Math.max(0,Math.floor(r*levels/256+threshold)))*lvlStep)));
+          g=Math.min(255,Math.max(0,Math.round(Math.min(levels-1,Math.max(0,Math.floor(g*levels/256+threshold)))*lvlStep)));
+          b=Math.min(255,Math.max(0,Math.round(Math.min(levels-1,Math.max(0,Math.floor(b*levels/256+threshold)))*lvlStep)));
+          if(limePct>0){
+            const hash=((x*7919+y*104729)&0xFFFF)/0xFFFF;
+            if(hash<limePct){r=acR;g=acG;b=acB;}
+          }
+          oD[i]=r;oD[i+1]=g;oD[i+2]=b;
+        } else {
+          oD[i]=bgR;oD[i+1]=bgG;oD[i+2]=bgB;
+        }
+        oD[i+3]=255;
+      }
+    }
+    ctx.putImageData(outImg,0,0);
+  } else {
+    // === PIXEL MODE ===
+    const outImg=ctx.createImageData(w,h);
+    const oD=outImg.data;
+    for(let i=0;i<w*h;i++){
+      const i4=i*4;
+      const maskVal=mask[i4];
+      if(isPerson(maskVal)){
+        oD[i4]=sD[i4];
+        oD[i4+1]=sD[i4+1];
+        oD[i4+2]=sD[i4+2];
+      } else {
+        oD[i4]=bgR;
+        oD[i4+1]=bgG;
+        oD[i4+2]=bgB;
+      }
+      oD[i4+3]=255;
+    }
+    ctx.putImageData(outImg,0,0);
+
+    if(!pixelGrid||gridCols!==Math.ceil(w/ps))initPixelGrid(w,h,ps);
+    updatePixelGrid(mask,w,h);
+
+    const cols=gridCols;
+    for(let gy=0;gy<gridRows;gy++){
+      for(let gx=0;gx<gridCols;gx++){
+        const gi=gy*cols+gx;
+        const life=pixelGrid[gi];
+        if(life>0){
+          const px=gx*ps,py=gy*ps;
+          let r=0,g=0,b=0,cnt=0;
+          for(let by=py;by<Math.min(py+ps,h);by++){
+            for(let bx=px;bx<Math.min(px+ps,w);bx++){
+              const si=(by*w+bx)*4;
+              r+=sD[si];g+=sD[si+1];b+=sD[si+2];cnt++;
+            }
+          }
+          r=Math.floor(r/cnt*darkMul);g=Math.floor(g/cnt*darkMul);b=Math.floor(b/cnt*darkMul);
+
+          const maxLife=S.pop;
+          let alpha=1;
+          if(life<2)alpha=life/2;
+          if(life>maxLife-1)alpha=maxLife-life+1;
+          alpha=Math.min(1,alpha)*0.55;
+
+          if(Math.random()<limePct){
+            ctx.fillStyle=accent;
+            ctx.globalAlpha=alpha;
+          } else {
+            ctx.globalAlpha=alpha;
+            ctx.fillStyle=`rgb(${r},${g},${b})`;
+          }
+          ctx.fillRect(px,py,ps-1,ps-1);
+          ctx.globalAlpha=1;
+        }
+      }
+    }
+  }
+
+  ctx.fillStyle='rgba(50,50,50,0.5)';
+  for(let i=0;i<30+S.overlay*5;i++){
+    const rx=Math.floor(Math.random()*w),ry=Math.floor(Math.random()*h);
+    const mi=(ry*w+rx)*4;
+    if(mi>=0&&mi<mask.length-4){
+      if(mask[mi]>80&&mask[mi]<200){
+        ctx.beginPath();
+        ctx.arc(rx+(Math.random()-0.5)*16,ry+(Math.random()-0.5)*16,1+Math.random()*0.7,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // ===== COLOR FILTER OVERLAY =====
+  if(S.filterMode!=='off'&&S.filterAlpha>0){
+    const fa=S.filterAlpha/100;
+
+    // Build filter fill (solid or gradient)
+    let fillStyle;
+    if(S.filterMode==='solid'){
+      fillStyle=S.filterColor1;
+    } else {
+      let grad;
+      if(S.filterDir==='vertical') grad=ctx.createLinearGradient(0,0,0,h);
+      else if(S.filterDir==='horizontal') grad=ctx.createLinearGradient(0,0,w,0);
+      else if(S.filterDir==='diagonal') grad=ctx.createLinearGradient(0,0,w,h);
+      else { // radial
+        grad=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.max(w,h)*0.7);
+      }
+      grad.addColorStop(0,S.filterColor1);
+      grad.addColorStop(1,S.filterColor2);
+      fillStyle=grad;
+    }
+
+    if(S.filterTarget==='person'){
+      // Apply filter only on person pixels using a temp canvas
+      const fC=document.createElement('canvas');
+      fC.width=w; fC.height=h;
+      const fX=fC.getContext('2d');
+      fX.fillStyle=fillStyle;
+      fX.fillRect(0,0,w,h);
+      // Mask out non-person pixels
+      const fData=fX.getImageData(0,0,w,h);
+      const fd=fData.data;
+      for(let j=0;j<w*h;j++){
+        const j4=j*4;
+        if(!isPerson(mask[j4])){
+          fd[j4+3]=0;
+        } else {
+          fd[j4+3]=Math.round(fa*255);
+        }
+      }
+      fX.putImageData(fData,0,0);
+      ctx.save();
+      ctx.globalCompositeOperation=S.filterBlend;
+      ctx.drawImage(fC,0,0);
+      ctx.restore();
+    } else {
+      // Apply to entire canvas
+      ctx.save();
+      ctx.globalCompositeOperation=S.filterBlend;
+      ctx.globalAlpha=fa;
+      ctx.fillStyle=fillStyle;
+      ctx.fillRect(0,0,w,h);
+      ctx.restore();
+    }
+  }
+}
+
+// ===== DRAW OVERLAYS =====
+function drawOverlays(){
+  const w=canvas.width,h=canvas.height,t=frameCount*0.016;
+  const accent=S.accent;
+
+  const vw=video.videoWidth,vh=video.videoHeight;
+  const vAR=vw/vh,cAR=w/h;
+  let vsx=0,vsy=0,vsw=vw,vsh=vh;
+  if(vAR>cAR){const nw=vh*cAR;vsx=(vw-nw)/2;vsw=nw;}
+  else{const nh=vw/cAR;vsy=(vh-nh)/2;vsh=nh;}
+
+  for(let i=0;i<olElements.length;i++){
+    const el=olElements[i];
+
+    if(el.type==='code'){
+      const spd=el.speed;
+      el.x+=el.vx*spd + Math.sin(t*0.7+el.phase)*1.2;
+      el.y+=el.vy*spd + Math.cos(t*0.5+el.phase*0.7)*0.9;
+
+      el.jumpTimer--;
+      if(el.jumpTimer<=0){
+        el.vx=(Math.random()-0.5)*1.5;
+        el.vy=(Math.random()-0.5)*1.5;
+        if(Math.random()<0.3){
+          el.x=Math.random()*(w-250)+10;
+          el.y=Math.random()*(h-50)+10;
+        }
+        if(Math.random()<0.3) el.text=codeSnips[Math.floor(Math.random()*codeSnips.length)];
+        el.jumpTimer=Math.floor(Math.random()*100)+50;
+      }
+
+      if(el.x<5){el.x=5;el.vx=Math.abs(el.vx);}
+      if(el.x>w-230){el.x=w-230;el.vx=-Math.abs(el.vx);}
+      if(el.y<5){el.y=5;el.vy=Math.abs(el.vy);}
+      if(el.y>h-45){el.y=h-45;el.vy=-Math.abs(el.vy);}
+
+      ctx.font='11px DM Mono';
+      const tw=ctx.measureText(el.text).width+10;
+      ctx.fillStyle=accent;
+      ctx.fillRect(el.x,el.y,tw,17);
+      ctx.fillStyle='#000';
+      ctx.fillText(el.text,el.x+5,el.y+12);
+
+      ctx.fillStyle=accent+'80';
+      ctx.font='10px DM Mono';
+      ctx.fillText((parseFloat(el.val)+Math.sin(t+i)*0.0005).toFixed(7),el.x+8,el.y+30);
+    }
+
+    if(el.type==='vidpanel'){
+      const sizeT=t*0.5+i*2.7;
+      el.w=Math.max(180, w*0.18 + Math.sin(sizeT)*w*0.1 + Math.cos(sizeT*0.7+i)*w*0.08);
+      el.h=Math.max(140, h*0.12 + Math.cos(sizeT*0.8)*h*0.08 + Math.sin(sizeT*0.5+i*1.3)*h*0.06);
+
+      const spd=el.speed;
+      el.x+=el.vx*spd + Math.sin(t*0.4+el.phase)*1.5;
+      el.y+=el.vy*spd + Math.cos(t*0.3+el.phase*1.3)*1.2;
+
+      el.jumpTimer--;
+      if(el.jumpTimer<=0){
+        el.vx=(Math.random()-0.5)*1.2;
+        el.vy=(Math.random()-0.5)*1.2;
+        if(Math.random()<0.25){
+          el.x=Math.random()*(w-el.w-10)+5;
+          el.y=Math.random()*(h-el.h-20)+20;
+        }
+        el.sx=Math.random()*0.5;
+        el.sy=Math.random()*0.5;
+        el.vortex=(Math.random()).toFixed(2); el.vlabel=randLabel();
+        el.jumpTimer=Math.floor(Math.random()*120)+60;
+      }
+
+      if(el.x<0){el.x=0;el.vx=Math.abs(el.vx);}
+      if(el.x>w-el.w){el.x=w-el.w;el.vx=-Math.abs(el.vx);}
+      if(el.y<16){el.y=16;el.vy=Math.abs(el.vy);}
+      if(el.y>h-el.h){el.y=h-el.h;el.vy=-Math.abs(el.vy);}
+
+      const vVal=parseFloat(el.vortex)||0;
+      const cx0=el.x+el.w/2, cy0=el.y+el.h/2;
+      const rotAngle=vVal*0.25*Math.sin(t*0.8+el.phase);
+
+      ctx.save();
+      ctx.translate(cx0,cy0);
+      ctx.rotate(rotAngle);
+      ctx.translate(-cx0,-cy0);
+
+      try{
+        const srcX0=vsx+el.sx*vsw, srcY0=vsy+el.sy*vsh;
+        const srcW0=el.sw*vsw, srcH0=el.sh*vsh;
+
+        if(vVal>0.15){
+          // Chromatic aberration: offset R and B channels
+          const abr=Math.round(vVal*4);
+          ctx.globalCompositeOperation='lighter';
+          ctx.globalAlpha=0.6;
+          // Red channel (shift left)
+          ctx.drawImage(video, srcX0,srcY0,srcW0,srcH0, el.x-abr,el.y,el.w,el.h);
+          // Blue channel (shift right)
+          ctx.drawImage(video, srcX0,srcY0,srcW0,srcH0, el.x+abr,el.y,el.w,el.h);
+          ctx.globalCompositeOperation='source-over';
+          ctx.globalAlpha=1;
+        }
+
+        // Main video draw
+        ctx.drawImage(video, srcX0,srcY0,srcW0,srcH0, el.x,el.y,el.w,el.h);
+
+        if(vVal>0.3){
+          // Scanline distortion: horizontal glitch bands
+          const bands=Math.floor(vVal*5);
+          for(let b=0;b<bands;b++){
+            const by=el.y+Math.floor(Math.random()*el.h);
+            const bh=2+Math.floor(Math.random()*4);
+            const bShift=Math.round((Math.random()-0.5)*vVal*16);
+            ctx.drawImage(video, srcX0,srcY0+((by-el.y)/el.h)*srcH0,srcW0,bh/el.h*srcH0,
+              el.x+bShift,by,el.w,bh);
+          }
+        }
+
+        if(vVal>0.5){
+          // High value: color tint overlay
+          ctx.fillStyle=`rgba(200,255,0,${(vVal-0.5)*0.15})`;
+          ctx.fillRect(el.x,el.y,el.w,el.h);
+        }
+      }catch(e){}
+
+      ctx.strokeStyle=accent;ctx.lineWidth=2;
+      ctx.strokeRect(el.x,el.y,el.w,el.h);
+
+      const barH=Math.max(20,Math.round(el.h*0.12));
+      ctx.fillStyle=accent;
+      ctx.fillRect(el.x,el.y+el.h-barH,el.w,barH);
+      const lbl=el.vlabel||'Entropy';
+      ctx.fillStyle='#000';ctx.font='bold '+Math.max(11,Math.round(barH*0.55))+'px DM Mono';
+      ctx.fillText(lbl+': '+el.vortex,el.x+5,el.y+el.h-Math.round(barH*0.3));
+
+      ctx.fillStyle='rgba(0,0,0,0.7)';
+      const lblW=Math.min(Math.max(90,lbl.length*8+30),el.w*0.6);
+      ctx.fillRect(el.x,el.y-16,lblW,16);
+      ctx.fillStyle='#999';ctx.font='9px DM Mono';
+      ctx.fillText(lbl+': '+el.vortex,el.x+3,el.y-4);
+
+      ctx.restore();
+    }
+
+    if(el.type==='darkbox'){
+      const spd=el.speed;
+      el.x+=el.vx*spd + Math.cos(t*0.5+el.phase)*1;
+      el.y+=el.vy*spd + Math.sin(t*0.4+el.phase*0.8)*0.8;
+
+      el.jumpTimer--;
+      if(el.jumpTimer<=0){
+        el.vx=(Math.random()-0.5)*1.2;
+        el.vy=(Math.random()-0.5)*1.2;
+        if(Math.random()<0.3){
+          el.x=Math.random()*(w-el.size-10)+5;
+          el.y=Math.random()*(h-el.size-10)+5;
+        }
+        el.sx=Math.random()*0.5; el.sy=Math.random()*0.5;
+        el.jumpTimer=Math.floor(Math.random()*100)+50;
+      }
+
+      if(el.x<0){el.x=0;el.vx=Math.abs(el.vx);}
+      if(el.x>w-el.size){el.x=w-el.size;el.vx=-Math.abs(el.vx);}
+      if(el.y<0){el.y=0;el.vy=Math.abs(el.vy);}
+      if(el.y>h-el.size){el.y=h-el.size;el.vy=-Math.abs(el.vy);}
+      ctx.fillStyle='#080810';ctx.fillRect(el.x,el.y,el.size,el.size);
+      try{
+        ctx.globalAlpha=0.3;
+        ctx.drawImage(video,vsx+el.sx*vsw,vsy+el.sy*vsh,0.3*vsw,0.3*vsh,el.x+2,el.y+2,el.size-4,el.size-4);
+        ctx.globalAlpha=1;
+      }catch(e){ctx.globalAlpha=1;}
+      ctx.strokeStyle='#1a2a3a';ctx.lineWidth=2;
+      ctx.strokeRect(el.x,el.y,el.size,el.size);
+    }
+
+    if(el.type==='conn'){
+      const a=olElements[el.a],b=olElements[el.b];
+      if(a&&b&&a.x!==undefined&&b.x!==undefined){
+        const fx=a.x+(a.w||a.size||60)/2,fy=a.y+(a.h||a.size||20)/2;
+        const tx=b.x+(b.w||b.size||60)/2,ty=b.y+(b.h||b.size||20)/2;
+        ctx.strokeStyle='rgba(60,60,60,0.6)';ctx.lineWidth=0.8;
+        ctx.beginPath();ctx.moveTo(fx,fy);ctx.lineTo(tx,ty);ctx.stroke();
+        ctx.strokeStyle='rgba(80,80,80,0.4)';ctx.lineWidth=1;ctx.setLineDash([3,4]);
+        ctx.beginPath();ctx.moveTo(fx,fy);
+        ctx.quadraticCurveTo((fx+tx)/2+Math.sin(t+i)*35,(fy+ty)/2+Math.cos(t+i)*35,tx,ty);
+        ctx.stroke();ctx.setLineDash([]);
+      }
+    }
+  }
+
+  ctx.strokeStyle='rgba(80,80,80,0.35)';ctx.lineWidth=1;ctx.setLineDash([2,3]);
+  for(let i=0;i<3;i++){
+    const cx=w*(0.2+i*0.25)+Math.sin(t*0.3+i*2)*20;
+    const cy=h*(0.4+Math.sin(t*0.4+i)*0.12);
+    ctx.beginPath();
+    ctx.ellipse(cx,cy,Math.abs(40+Math.sin(t+i)*25),Math.abs(25+Math.cos(t+i*2)*18),t*0.08+i,0,Math.PI*2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+}
+
+// ===== SEGMENTATION (MediaPipe) =====
+let segmenter=null;
+let lastVideoTime=-1;
+
+function processSegmentation(){
+  if(!segmenter||video.paused||video.ended)return;
+  const now=video.currentTime;
+  if(now===lastVideoTime)return;
+  lastVideoTime=now;
+
+  const result=segmenter.segmentForVideo(video, performance.now());
+  if(!result||!result.confidenceMasks||!result.confidenceMasks.length)return;
+
+  const mask=result.confidenceMasks[0];
+  const w=canvas.width,h=canvas.height;
+  segC.width=w;segC.height=h;
+
+  const maskImg=segX.createImageData(w,h);
+  const mD=maskImg.data;
+
+  const mW=mask.width||video.videoWidth, mH=mask.height||video.videoHeight;
+  const floats=mask.getAsFloat32Array();
+
+  for(let y=0;y<h;y++){
+    for(let x=0;x<w;x++){
+      const mx=Math.floor(x/w*mW);
+      const my=Math.floor(y/h*mH);
+      const mi=my*mW+mx;
+      const conf=floats[mi]||0;
+      const sharp=conf>0.6?255:(conf<0.3?0:Math.round((conf-0.3)/0.3*255));
+      const i4=(y*w+x)*4;
+      mD[i4]=sharp;mD[i4+1]=sharp;mD[i4+2]=sharp;mD[i4+3]=255;
+    }
+  }
+
+  segX.putImageData(maskImg,0,0);
+
+  segX.filter='blur(2px)';
+  segX.drawImage(segC,0,0);
+  segX.filter='none';
+
+  lastMask=segX.getImageData(0,0,w,h);
+
+  if(frameCount<3){
+    const d=lastMask.data;
+    let cV=0,eV=0,cC=0,eC=0;
+    for(let y2=Math.floor(h*0.3);y2<Math.floor(h*0.7);y2+=10)
+      for(let x2=Math.floor(w*0.3);x2<Math.floor(w*0.7);x2+=10){cV+=d[(y2*w+x2)*4];cC++;}
+    for(let x2=0;x2<w;x2+=10){eV+=d[x2*4];eC++;eV+=d[((h-1)*w+x2)*4];eC++;}
+    cV/=cC;eV/=eC;
+    if(cV<eV){maskInverted=true;log('마스크 반전 보정','ok');}
+    else{maskInverted=false;log('마스크 정상','ok');}
+  }
+  if(maskInverted){const d=lastMask.data;for(let i=0;i<d.length;i+=4){d[i]=255-d[i];d[i+1]=255-d[i+1];d[i+2]=255-d[i+2];}}
+
+  mask.close();
+}
+
+// ===== SAM2 MASK LOOKUP =====
+function getSam3MaskForCurrentFrame(){
+  if(!sam3Ready||sam3Masks.length===0)return null;
+  // Map video currentTime to frame index
+  const fps=sam3Fps||30;
+  const frameIdx=Math.min(Math.floor(video.currentTime*fps), sam3Masks.length-1);
+  const mask=sam3Masks[Math.max(0,frameIdx)];
+  return mask; // may be null if not yet loaded
+}
+
+// ===== SAM2 API FUNCTIONS =====
+async function sam3Upload(file){
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  const formData=new FormData();
+  formData.append('file', file);
+  const resp=await fetch(url+'/api/upload',{method:'POST',body:formData});
+  if(!resp.ok) throw new Error('Upload failed: '+resp.statusText);
+  return await resp.json();
+}
+
+async function sam3StartProcessing(jobId){
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  const resp=await fetch(url+'/api/process/'+jobId,{method:'POST'});
+  if(!resp.ok) throw new Error('Process start failed: '+resp.statusText);
+  return await resp.json();
+}
+
+async function sam3PollStatus(jobId){
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  const resp=await fetch(url+'/api/status/'+jobId);
+  if(!resp.ok) throw new Error('Status check failed');
+  return await resp.json();
+}
+
+async function sam3LoadMask(jobId, frameIdx){
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.crossOrigin='anonymous';
+    img.onload=()=>{
+      const w=canvas.width, h=canvas.height;
+      segC.width=w; segC.height=h;
+      segX.drawImage(img,0,0,w,h);
+      resolve(segX.getImageData(0,0,w,h));
+    };
+    img.onerror=()=>reject(new Error('Mask load failed for frame '+frameIdx));
+    img.src=url+'/api/masks/'+jobId+'/'+frameIdx;
+  });
+}
+
+async function sam3ProcessFull(){
+  const statusEl=document.getElementById('sam3Status');
+  const statusText=document.getElementById('sam3StatusText');
+  const progressFill=document.getElementById('sam3ProgressFill');
+  const processBtn=document.getElementById('sam3ProcessBtn');
+
+  statusEl.classList.add('visible');
+  processBtn.disabled=true;
+
+  try{
+    // Step 1: Upload
+    statusText.textContent='영상 업로드 중...';
+    log('SAM2: 영상 업로드 시작','ok');
+    document.getElementById('statusDot').className='status-dot sam3';
+    document.getElementById('statusText').textContent='SAM2 처리 중...';
+
+    if(!sam3VideoFile){
+      throw new Error('영상 파일이 없습니다');
+    }
+
+    const uploadResult=await sam3Upload(sam3VideoFile);
+    sam3JobId=uploadResult.job_id;
+    log(`SAM2: 업로드 완료 (job: ${sam3JobId})`,'ok');
+
+    // Step 2: Start processing
+    statusText.textContent='SAM2 처리 시작...';
+    await sam3StartProcessing(sam3JobId);
+
+    // Step 3: Poll status
+    let done=false;
+    while(!done){
+      await new Promise(r=>setTimeout(r,1000));
+      const status=await sam3PollStatus(sam3JobId);
+      const pct=status.progress_pct||0;
+      progressFill.style.width=pct+'%';
+      statusText.textContent=`SAM2 처리 중... ${status.current_frame}/${status.total_frames} 프레임 (${pct}%)`;
+      log(`SAM2: ${status.current_frame}/${status.total_frames}`);
+
+      if(status.status==='completed'){
+        done=true;
+        sam3TotalFrames=status.total_frames;
+        sam3Fps=status.fps||30;
+      } else if(status.status==='error'){
+        throw new Error(status.error||'Processing failed');
+      }
+    }
+
+    // Step 4: Load masks in parallel batches of 10
+    statusText.textContent='마스크 로딩 중...';
+    log(`SAM2: ${sam3TotalFrames}개 마스크 로딩 시작`,'ok');
+    sam3Masks=new Array(sam3TotalFrames).fill(null);
+
+    const BATCH=10;
+    for(let start=0;start<sam3TotalFrames;start+=BATCH){
+      const end=Math.min(start+BATCH, sam3TotalFrames);
+      const promises=[];
+      for(let i=start;i<end;i++){
+        promises.push(
+          sam3LoadMask(sam3JobId,i).then(d=>{sam3Masks[i]=d;}).catch(()=>{
+            const w=canvas.width,h=canvas.height;
+            sam3Masks[i]=new ImageData(w,h);
+          })
+        );
+      }
+      await Promise.all(promises);
+      const loadPct=Math.round(end/sam3TotalFrames*100);
+      progressFill.style.width=loadPct+'%';
+      statusText.textContent=`마스크 로딩: ${end}/${sam3TotalFrames} (${loadPct}%)`;
+    }
+
+    sam3Ready=true;
+    progressFill.style.width='100%';
+    statusText.textContent=`SAM2 완료! ${sam3TotalFrames}프레임 로드됨`;
+    log(`SAM2: 처리 완료! ${sam3TotalFrames}프레임`,'ok');
+    document.getElementById('statusDot').className='status-dot ready';
+    document.getElementById('statusText').textContent='SAM2 준비 완료 · ▶ 재생';
+
+  }catch(e){
+    statusText.textContent='오류: '+e.message;
+    log('SAM2 오류: '+e.message,'err');
+    document.getElementById('statusDot').className='status-dot ready';
+    document.getElementById('statusText').textContent='SAM2 오류 발생';
+  }finally{
+    processBtn.disabled=false;
+  }
+}
+
+// ===== INTERACTIVE SCENE-BASED SAM2 =====
+async function analyzeVideo(){
+  const statusEl=document.getElementById('sam3Status');
+  const statusText=document.getElementById('sam3StatusText');
+  const progressFill=document.getElementById('sam3ProgressFill');
+  const analyzeBtn=document.getElementById('sam3AnalyzeBtn');
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+
+  statusEl.classList.add('visible');
+  analyzeBtn.disabled=true;
+
+  try{
+    // Step 1: Upload
+    statusText.textContent='영상 업로드 중...';
+    log('SAM2: 영상 업로드 시작','ok');
+    document.getElementById('statusDot').className='status-dot sam3';
+    document.getElementById('statusText').textContent='SAM2 분석 중...';
+
+    if(!sam3VideoFile) throw new Error('영상 파일이 없습니다');
+
+    const formData=new FormData();
+    formData.append('file', sam3VideoFile);
+    const uploadResp=await fetch(url+'/api/upload',{method:'POST',body:formData});
+    if(!uploadResp.ok) throw new Error('Upload failed: '+uploadResp.statusText);
+    const uploadResult=await uploadResp.json();
+    sam3JobId=uploadResult.job_id;
+    log(`SAM2: 업로드 완료 (job: ${sam3JobId})`,'ok');
+
+    // Step 2: Start analysis (frame extraction + scene detection + SAM2 init)
+    statusText.textContent='프레임 추출 + 씬 감지 중...';
+    const analyzeResp=await fetch(url+'/api/analyze/'+sam3JobId,{method:'POST'});
+    if(!analyzeResp.ok) throw new Error('Analyze start failed');
+
+    // Step 3: Poll status
+    let done=false;
+    while(!done){
+      await new Promise(r=>setTimeout(r,1000));
+      const status=await(await fetch(url+'/api/status/'+sam3JobId)).json();
+      const pct=status.progress_pct||0;
+      progressFill.style.width=pct+'%';
+      const statusStr=status.status||'unknown';
+      if(statusStr==='extracting_frames'){
+        statusText.textContent=`프레임 추출 중... ${status.current_frame}/${status.total_frames} (${pct}%)`;
+      }else if(statusStr==='detecting_scenes'){
+        statusText.textContent='씬 감지 중...';
+      }else if(statusStr==='initializing_sam2'){
+        statusText.textContent='SAM2 Video Predictor 초기화 중...';
+      }else if(statusStr==='analyzed'){
+        done=true;
+        sam3TotalFrames=status.total_frames;
+        sam3Fps=status.fps||30;
+      }else if(statusStr==='error'){
+        throw new Error(status.error||'Analysis failed');
+      }else{
+        statusText.textContent=`${statusStr}... ${pct}%`;
+      }
+    }
+
+    // Step 4: Load scene list
+    statusText.textContent='씬 목록 로딩...';
+    const scenesResp=await fetch(url+'/api/scenes/'+sam3JobId);
+    if(!scenesResp.ok) throw new Error('Failed to load scenes');
+    const scenesData=await scenesResp.json();
+    sam3Scenes=scenesData.scenes;
+    log(`SAM2: ${sam3Scenes.length}개 씬 감지 완료`,'ok');
+
+    // Step 5: Show scene thumbnails
+    renderSceneThumbnails();
+    progressFill.style.width='100%';
+    statusText.textContent=`분석 완료! ${sam3Scenes.length}개 씬 — 썸네일 클릭하세요`;
+    document.getElementById('statusDot').className='status-dot ready';
+    document.getElementById('statusText').textContent='씬 선택 대기 중';
+
+  }catch(e){
+    statusText.textContent='오류: '+e.message;
+    log('SAM2 분석 오류: '+e.message,'err');
+    document.getElementById('statusDot').className='status-dot ready';
+  }finally{
+    analyzeBtn.disabled=false;
+  }
+}
+
+function renderSceneThumbnails(){
+  const grid=document.getElementById('sceneGrid');
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  grid.innerHTML='';
+  grid.style.display='grid';
+
+  sam3Scenes.forEach((scene,i)=>{
+    const thumb=document.createElement('div');
+    thumb.className='scene-thumb';
+    if(sam3ProcessedScenes.has(i)) thumb.classList.add('processed');
+    thumb.dataset.sceneIdx=i;
+    thumb.dataset.frameIdx=scene.representative;
+
+    const img=document.createElement('img');
+    img.src=url+'/api/frame/'+sam3JobId+'/'+scene.representative;
+    img.alt='Scene '+i;
+    thumb.appendChild(img);
+
+    const rangeSize=scene.end-scene.start+1;
+    const label=document.createElement('div');
+    label.className='scene-label';
+    label.textContent=`씬 ${i+1} (${scene.start}-${scene.end}, ${rangeSize}f)`;
+    thumb.appendChild(label);
+
+    thumb.addEventListener('click',()=>selectScene(i, scene.representative));
+    grid.appendChild(thumb);
+  });
+}
+
+function selectScene(sceneIdx, frameIdx){
+  // Highlight selected scene thumb
+  document.querySelectorAll('.scene-thumb').forEach(t=>t.classList.remove('selected'));
+  const selected=document.querySelector(`.scene-thumb[data-scene-idx="${sceneIdx}"]`);
+  if(selected) selected.classList.add('selected');
+
+  sam3SelectedSceneIdx=sceneIdx;
+
+  // Reset strokes/points for new scene selection + backend reset
+  sam3Strokes=[];
+  sam3Points=[];
+  sam3BrushPoints=[];
+  sam3IsBrushing=false;
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  fetch(url+'/api/clear-points/'+sam3JobId,{method:'POST'}).catch(()=>{});
+
+  enterPointSelectMode(frameIdx);
+}
+
+function enterPointSelectMode(frameIdx){
+  sam3SelectedFrame=frameIdx;
+  sam3PointSelectMode=true;
+
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+
+  // Load frame image onto canvas
+  const img=new Image();
+  img.crossOrigin='anonymous';
+  img.onload=()=>{
+    sam3FrameImage=img;
+    sam3MaskImage=null;
+
+    // Compute mapping from canvas to video coordinates
+    const cw=canvas.width, ch=canvas.height;
+    const iw=img.naturalWidth, ih=img.naturalHeight;
+    const vAR=iw/ih, cAR=cw/ch;
+    let dx=0,dy=0,dw=cw,dh=ch;
+    if(vAR>cAR){dh=cw/vAR;dy=(ch-dh)/2;}
+    else{dw=ch*vAR;dx=(cw-dw)/2;}
+    _pointSelectMapping={dx,dy,dw,dh,iw,ih};
+
+    redrawPointSelectView(null);
+
+    // Show point panel
+    document.getElementById('pointPanel').classList.add('visible');
+    document.getElementById('ppFrameNum').textContent=frameIdx;
+    document.getElementById('ppSceneNum').textContent=sam3SelectedSceneIdx!==null?(sam3SelectedSceneIdx+1):'-';
+    document.getElementById('ppStrokeCount').textContent=sam3Strokes.length;
+
+    // Change canvas cursor
+    canvas.style.cursor='crosshair';
+    log(`씬 ${(sam3SelectedSceneIdx||0)+1} / 프레임 ${frameIdx} — 브러쉬로 인물을 드래그하세요`,'ok');
+  };
+  img.src=url+'/api/frame/'+sam3JobId+'/'+frameIdx;
+}
+
+function redrawPointSelectView(maskImg){
+  if(!sam3FrameImage)return;
+  const cw=canvas.width, ch=canvas.height;
+  const m=_pointSelectMapping;
+
+  // Clear canvas
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,cw,ch);
+
+  // Draw frame
+  ctx.drawImage(sam3FrameImage, m.dx, m.dy, m.dw, m.dh);
+
+  // Draw mask overlay (semi-transparent green)
+  if(maskImg){
+    const tmpC=document.createElement('canvas');
+    tmpC.width=m.iw; tmpC.height=m.ih;
+    const tmpX=tmpC.getContext('2d');
+    tmpX.drawImage(maskImg, 0, 0, m.iw, m.ih);
+    const mData=tmpX.getImageData(0,0,m.iw,m.ih);
+    const md=mData.data;
+    for(let i=0;i<md.length;i+=4){
+      if(md[i]>127){md[i]=0;md[i+1]=255;md[i+2]=0;md[i+3]=80;}
+      else{md[i]=0;md[i+1]=0;md[i+2]=0;md[i+3]=0;}
+    }
+    tmpX.putImageData(mData,0,0);
+    ctx.drawImage(tmpC, m.dx, m.dy, m.dw, m.dh);
+  }
+
+  // Draw completed strokes as trails
+  sam3Strokes.forEach(stroke=>{
+    if(stroke.canvasPoints.length<2)return;
+    const color=stroke.label===1?'rgba(0,255,0,0.6)':'rgba(255,0,0,0.6)';
+    ctx.beginPath();
+    ctx.moveTo(stroke.canvasPoints[0][0], stroke.canvasPoints[0][1]);
+    for(let i=1;i<stroke.canvasPoints.length;i++){
+      ctx.lineTo(stroke.canvasPoints[i][0], stroke.canvasPoints[i][1]);
+    }
+    ctx.strokeStyle=color;
+    ctx.lineWidth=sam3BrushSize*0.8;
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.stroke();
+  });
+
+  // Draw current in-progress brush stroke
+  if(sam3IsBrushing&&sam3BrushPoints.length>1){
+    const color=sam3BrushLabel===1?'rgba(0,255,0,0.8)':'rgba(255,0,0,0.8)';
+    ctx.beginPath();
+    ctx.moveTo(sam3BrushPoints[0].cx, sam3BrushPoints[0].cy);
+    for(let i=1;i<sam3BrushPoints.length;i++){
+      ctx.lineTo(sam3BrushPoints[i].cx, sam3BrushPoints[i].cy);
+    }
+    ctx.strokeStyle=color;
+    ctx.lineWidth=sam3BrushSize;
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    ctx.stroke();
+  }
+}
+
+function getCanvasCoords(e){
+  const rect=canvas.getBoundingClientRect();
+  return {
+    cx:(e.clientX-rect.left)*(canvas.width/rect.width),
+    cy:(e.clientY-rect.top)*(canvas.height/rect.height)
+  };
+}
+
+function canvasToVideo(cx,cy){
+  const m=_pointSelectMapping;
+  return {
+    vx:((cx-m.dx)/m.dw)*m.iw,
+    vy:((cy-m.dy)/m.dh)*m.ih
+  };
+}
+
+function isInFrame(cx,cy){
+  const m=_pointSelectMapping;
+  return cx>=m.dx&&cx<=m.dx+m.dw&&cy>=m.dy&&cy<=m.dy+m.dh;
+}
+
+function handleBrushDown(e, label){
+  if(!sam3PointSelectMode||!_pointSelectMapping||sam3SelectedFrame===null)return;
+  e.preventDefault();
+
+  const {cx,cy}=getCanvasCoords(e);
+  if(!isInFrame(cx,cy))return;
+
+  sam3IsBrushing=true;
+  sam3BrushLabel=label;
+  sam3BrushPoints=[];
+
+  const {vx,vy}=canvasToVideo(cx,cy);
+  sam3BrushPoints.push({cx,cy,vx,vy});
+  redrawPointSelectView(sam3MaskImage);
+}
+
+function handleBrushMove(e){
+  if(!sam3IsBrushing||!sam3PointSelectMode)return;
+  e.preventDefault();
+
+  const {cx,cy}=getCanvasCoords(e);
+  if(!isInFrame(cx,cy))return;
+
+  // Sample only if moved enough (5px canvas distance)
+  const last=sam3BrushPoints[sam3BrushPoints.length-1];
+  const dist=Math.sqrt((cx-last.cx)**2+(cy-last.cy)**2);
+  if(dist<5)return;
+
+  const {vx,vy}=canvasToVideo(cx,cy);
+  sam3BrushPoints.push({cx,cy,vx,vy});
+  redrawPointSelectView(sam3MaskImage);
+}
+
+async function handleBrushUp(e){
+  if(!sam3IsBrushing)return;
+  sam3IsBrushing=false;
+
+  if(sam3BrushPoints.length===0)return;
+
+  // Build batch points for backend
+  const videoPoints=sam3BrushPoints.map(p=>[p.vx,p.vy]);
+  const labels=sam3BrushPoints.map(()=>sam3BrushLabel);
+  const canvasPoints=sam3BrushPoints.map(p=>[p.cx,p.cy]);
+
+  // Store stroke locally for visualization
+  sam3Strokes.push({label:sam3BrushLabel, canvasPoints});
+
+  log(`스트로크: ${videoPoints.length}개 포인트 (label=${sam3BrushLabel})`);
+
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  try{
+    const resp=await fetch(url+'/api/add-points/'+sam3JobId,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        frame_idx:sam3SelectedFrame,
+        points:videoPoints,
+        labels:labels,
+        clear_old:false
+      })
+    });
+    if(!resp.ok) throw new Error('add-points failed: '+resp.statusText);
+
+    const blob=await resp.blob();
+    const maskUrl=URL.createObjectURL(blob);
+    const maskImg=new Image();
+    maskImg.onload=()=>{
+      sam3MaskImage=maskImg;
+      document.getElementById('ppStrokeCount').textContent=sam3Strokes.length;
+      redrawPointSelectView(maskImg);
+      URL.revokeObjectURL(maskUrl);
+      log('마스크 미리보기 업데이트','ok');
+    };
+    maskImg.src=maskUrl;
+  }catch(err){
+    log('스트로크 오류: '+err.message,'err');
+  }
+
+  sam3BrushPoints=[];
+}
+
+async function undoLastStroke(){
+  if(sam3Strokes.length===0){
+    log('되돌릴 스트로크가 없습니다','err');
+    return;
+  }
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  try{
+    const resp=await fetch(url+'/api/undo-stroke/'+sam3JobId,{method:'POST'});
+    if(!resp.ok) throw new Error('undo-stroke failed');
+    const data=await resp.json();
+    sam3Strokes.pop();
+    document.getElementById('ppStrokeCount').textContent=sam3Strokes.length;
+    sam3MaskImage=null;
+    redrawPointSelectView(null);
+    log(`스트로크 제거 (남은 스트로크: ${sam3Strokes.length})`,'ok');
+  }catch(err){
+    log('되돌리기 오류: '+err.message,'err');
+  }
+}
+
+async function clearAllPoints(){
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  try{
+    await fetch(url+'/api/clear-points/'+sam3JobId,{method:'POST'});
+    sam3Points=[];
+    sam3Strokes=[];
+    sam3BrushPoints=[];
+    sam3MaskImage=null;
+    document.getElementById('ppStrokeCount').textContent='0';
+    redrawPointSelectView(null);
+    log('모든 스트로크 초기화','ok');
+  }catch(err){
+    log('초기화 오류: '+err.message,'err');
+  }
+}
+
+async function confirmAndPropagate(){
+  if(sam3Strokes.length===0){
+    log('브러쉬로 인물을 먼저 선택해주세요','err');
+    return;
+  }
+
+  const sceneIdx=sam3SelectedSceneIdx;
+  if(sceneIdx===null||!sam3Scenes[sceneIdx]){
+    log('씬이 선택되지 않았습니다','err');
+    return;
+  }
+
+  const scene=sam3Scenes[sceneIdx];
+  const startFrame=scene.start;
+  const endFrame=scene.end;
+  const rangeSize=endFrame-startFrame+1;
+
+  const url=document.getElementById('sam3Url').value.replace(/\/$/,'');
+  const statusText=document.getElementById('sam3StatusText');
+  const progressFill=document.getElementById('sam3ProgressFill');
+  const statusEl=document.getElementById('sam3Status');
+  statusEl.classList.add('visible');
+
+  // Exit point select mode
+  sam3PointSelectMode=false;
+  canvas.style.cursor='default';
+  document.getElementById('pointPanel').classList.remove('visible');
+
+  try{
+    statusText.textContent=`씬 ${sceneIdx+1} 마스크 전파 (프레임 ${startFrame}-${endFrame})...`;
+    log(`SAM2: 씬 ${sceneIdx+1} 전파 시작 (프레임 ${startFrame}-${endFrame}, ${rangeSize}프레임)`,'ok');
+    document.getElementById('statusDot').className='status-dot sam3';
+    document.getElementById('statusText').textContent='SAM2 전파 중...';
+
+    // Start scene-scoped propagation
+    const propResp=await fetch(url+'/api/propagate/'+sam3JobId,{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({start_frame:startFrame, end_frame:endFrame})
+    });
+    if(!propResp.ok) throw new Error('Propagate start failed');
+
+    // Poll propagation status
+    let done=false;
+    while(!done){
+      await new Promise(r=>setTimeout(r,800));
+      const status=await(await fetch(url+'/api/status/'+sam3JobId)).json();
+      const pct=status.progress_pct||0;
+      progressFill.style.width=pct+'%';
+      statusText.textContent=`씬 ${sceneIdx+1} 전파: ${status.current_frame}/${status.total_frames} (${pct}%)`;
+
+      if(status.status==='completed'){
+        done=true;
+      }else if(status.status==='error'){
+        throw new Error(status.error||'Propagation failed');
+      }
+    }
+
+    // Initialize sam3Masks array if not yet created (full video size)
+    if(!sam3Masks||sam3Masks.length!==sam3TotalFrames){
+      sam3Masks=new Array(sam3TotalFrames).fill(null);
+    }
+
+    // Load masks only for this scene's range
+    statusText.textContent=`씬 ${sceneIdx+1} 마스크 로딩 중...`;
+    log(`SAM2: 씬 ${sceneIdx+1} 마스크 로딩 (${rangeSize}프레임)`,'ok');
+
+    const BATCH=10;
+    let loaded=0;
+    for(let bStart=startFrame;bStart<=endFrame;bStart+=BATCH){
+      const bEnd=Math.min(bStart+BATCH-1, endFrame);
+      const promises=[];
+      for(let i=bStart;i<=bEnd;i++){
+        promises.push(
+          sam3LoadMask(sam3JobId,i).then(d=>{sam3Masks[i]=d;}).catch(()=>{
+            const w=canvas.width,h=canvas.height;
+            sam3Masks[i]=new ImageData(w,h);
+          })
+        );
+      }
+      await Promise.all(promises);
+      loaded=bEnd-startFrame+1;
+      const loadPct=Math.round(loaded/rangeSize*100);
+      progressFill.style.width=loadPct+'%';
+      statusText.textContent=`씬 ${sceneIdx+1} 마스크 로딩: ${loaded}/${rangeSize} (${loadPct}%)`;
+    }
+
+    // Mark scene as processed
+    sam3ProcessedScenes.add(sceneIdx);
+    const thumb=document.querySelector(`.scene-thumb[data-scene-idx="${sceneIdx}"]`);
+    if(thumb) thumb.classList.add('processed');
+
+    // Check if all scenes are done or at least this one
+    sam3Ready=true;  // Allow playback with partial masks
+    progressFill.style.width='100%';
+
+    const doneCount=sam3ProcessedScenes.size;
+    const totalScenes=sam3Scenes.length;
+    statusText.textContent=`씬 ${sceneIdx+1} 완료! (${doneCount}/${totalScenes}씬 처리됨)`;
+    log(`SAM2: 씬 ${sceneIdx+1} 전파 완료! (${doneCount}/${totalScenes}씬)`,'ok');
+
+    if(doneCount>=totalScenes){
+      document.getElementById('statusDot').className='status-dot ready';
+      document.getElementById('statusText').textContent='SAM2 모든 씬 완료 · ▶ 재생';
+      log('SAM2: 모든 씬 처리 완료! 재생 준비됨','ok');
+    }else{
+      document.getElementById('statusDot').className='status-dot ready';
+      document.getElementById('statusText').textContent=`SAM2: ${doneCount}/${totalScenes}씬 · 다음 씬 선택`;
+      log(`다음 씬을 선택하세요 (${totalScenes-doneCount}개 남음)`,'ok');
+    }
+
+  }catch(e){
+    statusText.textContent='오류: '+e.message;
+    log('SAM2 전파 오류: '+e.message,'err');
+    document.getElementById('statusDot').className='status-dot ready';
+  }
+}
+
+function exitPointSelectMode(){
+  sam3PointSelectMode=false;
+  canvas.style.cursor='default';
+  document.getElementById('pointPanel').classList.remove('visible');
+}
+
+function fmt(s){const m=Math.floor(s/60),sec=Math.floor(s%60);return m+':'+(sec<10?'0':'')+sec;}
+
+// ===== INIT MODEL =====
+async function initModel(){
+  const ov=document.getElementById('loadingOverlay');
+  const lt=document.getElementById('loadingText');
+  const ls=document.getElementById('loadingSub');
+  ov.classList.add('active');
+  lt.textContent='MediaPipe Tasks Vision 로딩 중...';
+  ls.textContent='고품질 인물 분리 AI 모델 다운로드';
+  log('초기화...');
+  try{
+    lt.textContent='WASM 런타임 로딩...';
+    const vision=await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+    );
+    log('WASM 로드 완료','ok');
+
+    lt.textContent='세그멘테이션 모델 로딩...';
+    segmenter=await ImageSegmenter.createFromOptions(vision,{
+      baseOptions:{
+        modelAssetPath:"https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/latest/selfie_segmenter_landscape.tflite",
+        delegate:"GPU"
+      },
+      runningMode:"VIDEO",
+      outputCategoryMask:false,
+      outputConfidenceMasks:true
+    });
+
+    modelReady=true;
+    log('고품질 모델 로드 완료! (Tasks Vision API)','ok');
+    document.getElementById('statusDot').className='status-dot ready';
+    document.getElementById('statusText').textContent='준비 완료 · ▶ 재생';
+    ov.classList.remove('active');
+  }catch(e){
+    log('Tasks Vision 실패: '+e.message+' — 폴백 시도','err');
+    lt.textContent='폴백: 기본 모델 로딩...';
+    try{
+      await loadFallbackModel();
+    }catch(e2){
+      log('완전 실패: '+e2.message,'err');
+      lt.textContent='모델 로드 실패';
+      ls.innerHTML=`<p>${e.message}</p><p style="margin-top:12px"><button onclick="location.reload()" style="padding:8px 16px;background:var(--accent);color:#000;border:none;border-radius:6px;cursor:pointer;font-weight:700;">새로고침</button></p>`;
+    }
+  }
+}
+
+// Fallback to old SelfieSegmentation if Tasks Vision fails
+async function loadFallbackModel(){
+  return new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js';
+    s.onload=async()=>{
+      try{
+        const fallbackSeg=new SelfieSegmentation({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/${f}`});
+        fallbackSeg.setOptions({modelSelection:1,selfieMode:false});
+        fallbackSeg.onResults((results)=>{
+          if(!results.segmentationMask)return;
+          const w=canvas.width,h=canvas.height;
+          segC.width=w;segC.height=h;
+          segX.drawImage(results.segmentationMask,0,0,w,h);
+          lastMask=segX.getImageData(0,0,w,h);
+          if(frameCount<3){
+            const d=lastMask.data;
+            let cV=0,eV=0,cC=0,eC=0;
+            for(let y=Math.floor(h*0.3);y<Math.floor(h*0.7);y+=10)
+              for(let x=Math.floor(w*0.3);x<Math.floor(w*0.7);x+=10){cV+=d[(y*w+x)*4];cC++;}
+            for(let x=0;x<w;x+=10){eV+=d[x*4];eC++;eV+=d[((h-1)*w+x)*4];eC++;}
+            cV/=cC;eV/=eC;
+            if(cV<eV){maskInverted=true;}else{maskInverted=false;}
+          }
+          if(maskInverted){const d=lastMask.data;for(let i=0;i<d.length;i+=4){d[i]=255-d[i];d[i+1]=255-d[i+1];d[i+2]=255-d[i+2];}}
+          busy=false;
+        });
+        segmenter=null;
+        window._fallbackSeg=fallbackSeg;
+        const tmp=document.createElement('canvas');tmp.width=256;tmp.height=256;
+        tmp.getContext('2d').fillRect(0,0,256,256);
+        await fallbackSeg.send({image:tmp});
+        modelReady=true;
+        log('폴백 모델 로드 완료','ok');
+        document.getElementById('statusDot').className='status-dot ready';
+        document.getElementById('statusText').textContent='준비 완료 · ▶ 재생';
+        document.getElementById('loadingOverlay').classList.remove('active');
+        resolve();
+      }catch(e){reject(e);}
+    };
+    s.onerror=()=>reject(new Error('Script load failed'));
+    document.head.appendChild(s);
+  });
+}
+
+// ===== RENDER LOOP =====
+function loop(){
+  // Don't render video frames while in point-select mode
+  if(sam3PointSelectMode){
+    animId=requestAnimationFrame(loop);
+    return;
+  }
+  if(!video.paused&&!video.ended){
+    if(segMode==='sam3'&&sam3Ready){
+      // SAM2 mode: use pre-computed masks
+      const sam3Mask=getSam3MaskForCurrentFrame();
+      if(sam3Mask){
+        lastMask=sam3Mask;
+      }
+    } else if(segMode==='mediapipe'&&modelReady){
+      // MediaPipe mode: real-time segmentation
+      if(segmenter){
+        processSegmentation();
+      } else if(window._fallbackSeg){
+        if(!busy&&frameCount%2===0){busy=true;window._fallbackSeg.send({image:video}).catch(()=>{busy=false;});}
+      }
+    }
+
+    if(lastMask){drawScene(lastMask);drawOverlays();}
+    frameCount++;
+    if(video.duration){
+      document.getElementById('timelineFill').style.width=(video.currentTime/video.duration*100)+'%';
+      document.getElementById('timeCur').textContent=fmt(video.currentTime);
+      document.getElementById('timeDur').textContent=fmt(video.duration);
+    }
+  }
+  animId=requestAnimationFrame(loop);
+}
+
+// ===== VIDEO LOAD =====
+function loadVideo(file){
+  if(!file?.type.startsWith('video/'))return alert('영상 파일을 선택해주세요.');
+  log('영상: '+file.name,'ok');
+  sam3VideoFile=file; // Store for SAM2 upload
+  video.src=URL.createObjectURL(file);
+  video.volume=S.videoVol/100;
+  video.addEventListener('loadedmetadata',function once(){
+    video.removeEventListener('loadedmetadata',once);
+    baseVideoW=video.videoWidth; baseVideoH=video.videoHeight;
+    log(`원본: ${baseVideoW}×${baseVideoH}`,'ok');
+    resizeCanvas();
+    document.getElementById('uploadSection').classList.add('hidden');
+    document.getElementById('processSection').classList.add('active');
+
+    if(segMode==='mediapipe'){
+      if(!modelReady)initModel().then(()=>loop()); else loop();
+    } else {
+      // SAM2 mode: start loop immediately, masks will be loaded separately
+      modelReady=true; // Allow play even without MediaPipe
+      loop();
+      log('SAM2 모드: 사이드패널에서 "씬 분석 시작"을 클릭하세요','ok');
+    }
+  });
+  video.load();
+}
+
+// ===== VIDEO RECORDING =====
+function startRecording(){
+  recordedChunks=[];
+  const canvasStream=canvas.captureStream(30);
+  let combinedStream;
+
+  try{
+    const audioCtx=new AudioContext();
+    const dest=audioCtx.createMediaStreamDestination();
+    const videoSrc=audioCtx.createMediaElementSource(video);
+    videoSrc.connect(dest);
+    videoSrc.connect(audioCtx.destination);
+    if(bgMusic.src&&!bgMusic.paused){
+      const bgSrc=audioCtx.createMediaElementSource(bgMusic);
+      bgSrc.connect(dest);
+      bgSrc.connect(audioCtx.destination);
+    }
+    const tracks=[...canvasStream.getTracks(),...dest.stream.getTracks()];
+    combinedStream=new MediaStream(tracks);
+  }catch(e){
+    combinedStream=canvasStream;
+    log('오디오 캡처 실패, 영상만 녹화','err');
+  }
+
+  const mimeTypes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  let mimeType=mimeTypes.find(m=>MediaRecorder.isTypeSupported(m))||'video/webm';
+
+  mediaRecorder=new MediaRecorder(combinedStream,{mimeType,videoBitsPerSecond:12000000});
+  mediaRecorder.ondataavailable=e=>{if(e.data.size>0)recordedChunks.push(e.data);};
+  mediaRecorder.onstop=()=>{
+    const blob=new Blob(recordedChunks,{type:mimeType});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='synthex_'+Date.now()+(mimeType.includes('mp4')?'.mp4':'.webm');
+    a.click();
+    URL.revokeObjectURL(url);
+    log('영상 다운로드 완료! ('+Math.round(blob.size/1024/1024)+'MB)','ok');
+  };
+  mediaRecorder.start(100);
+  isRecording=true;
+  document.getElementById('recordBtn').innerHTML='⏹ 녹화 중지 & 다운';
+  document.getElementById('recordBtn').className='btn btn-danger';
+  document.getElementById('statusDot').className='status-dot recording';
+  log('녹화 시작 · '+mimeType+' · 12Mbps','ok');
+}
+
+function stopRecording(){
+  if(mediaRecorder&&mediaRecorder.state!=='inactive'){
+    mediaRecorder.stop();
+  }
+  isRecording=false;
+  document.getElementById('recordBtn').innerHTML='⏺ 영상 녹화';
+  document.getElementById('recordBtn').className='btn btn-accent';
+  document.getElementById('statusDot').className='status-dot processing';
+  log('녹화 종료');
+}
+
+// ===== GIF RECORDING =====
+function startGifRecording(){
+  gifFrames=[];
+  gifRecording=true;
+  document.getElementById('gifBtn').innerHTML='⏹ GIF 중지 & 다운';
+  document.getElementById('gifBtn').className='btn btn-danger';
+  log('GIF 녹화 시작 (10fps)','ok');
+
+  gifInterval=setInterval(()=>{
+    if(!video.paused&&lastMask){
+      const scale=Math.min(1, 480/canvas.width);
+      const gw=Math.floor(canvas.width*scale);
+      const gh=Math.floor(canvas.height*scale);
+      const tmpC=document.createElement('canvas');
+      tmpC.width=gw; tmpC.height=gh;
+      const tmpX=tmpC.getContext('2d');
+      tmpX.drawImage(canvas,0,0,gw,gh);
+      gifFrames.push(tmpX.getImageData(0,0,gw,gh));
+    }
+  },100);
+}
+
+function stopGifRecording(){
+  gifRecording=false;
+  clearInterval(gifInterval);
+  document.getElementById('gifBtn').innerHTML='🎞 GIF 녹화';
+  document.getElementById('gifBtn').className='btn btn-accent';
+
+  if(gifFrames.length<2){
+    log('프레임 부족 — 최소 2프레임 필요','err');
+    return;
+  }
+
+  log(`GIF 생성 중... (${gifFrames.length}프레임)`);
+  const ep=document.getElementById('exportProgress');
+  ep.classList.add('active');
+  document.getElementById('exportLabel').textContent=`GIF 인코딩: 0/${gifFrames.length}`;
+
+  const gw=gifFrames[0].width, gh=gifFrames[0].height;
+  encodeGIF(gifFrames,gw,gh,100,function(progress){
+    const pct=Math.round(progress*100);
+    document.getElementById('exportBarFill').style.width=pct+'%';
+    document.getElementById('exportLabel').textContent=`GIF 인코딩: ${pct}%`;
+  },function(blob){
+    ep.classList.remove('active');
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='synthex_'+Date.now()+'.gif';
+    a.click();
+    URL.revokeObjectURL(url);
+    log(`GIF 다운로드 완료! (${Math.round(blob.size/1024)}KB, ${gifFrames.length}프레임)`,'ok');
+    gifFrames=[];
+  });
+}
+
+// ===== INLINE GIF ENCODER =====
+function encodeGIF(frames,width,height,delay,onProgress,onComplete){
+  setTimeout(()=>_encodeGIF(frames,width,height,delay,onProgress,onComplete),50);
+}
+
+function _encodeGIF(frames,width,height,delay,onProgress,onComplete){
+  const buf=[];
+  function writeByte(v){buf.push(v&0xFF);}
+  function writeShort(v){buf.push(v&0xFF);buf.push((v>>8)&0xFF);}
+  function writeStr(s){for(let i=0;i<s.length;i++)buf.push(s.charCodeAt(i));}
+  function writeBytes(arr){for(let i=0;i<arr.length;i++)buf.push(arr[i]);}
+
+  const palette=buildPalette(frames[0].data);
+  const palFlat=new Uint8Array(256*3);
+  for(let i=0;i<256;i++){
+    palFlat[i*3]=palette[i][0];
+    palFlat[i*3+1]=palette[i][1];
+    palFlat[i*3+2]=palette[i][2];
+  }
+
+  writeStr('GIF89a');
+  writeShort(width);
+  writeShort(height);
+  writeByte(0xF7);
+  writeByte(0);
+  writeByte(0);
+
+  writeBytes(palFlat);
+
+  writeByte(0x21);writeByte(0xFF);writeByte(11);
+  writeStr('NETSCAPE2.0');
+  writeByte(3);writeByte(1);writeShort(0);writeByte(0);
+
+  let frameIdx=0;
+  function processFrame(){
+    if(frameIdx>=frames.length){
+      writeByte(0x3B);
+      const blob=new Blob([new Uint8Array(buf)],{type:'image/gif'});
+      onComplete(blob);
+      return;
+    }
+
+    const frame=frames[frameIdx];
+
+    writeByte(0x21);writeByte(0xF9);writeByte(4);
+    writeByte(0x04);
+    writeShort(Math.round(delay/10));
+    writeByte(0);
+    writeByte(0);
+
+    writeByte(0x2C);
+    writeShort(0);writeShort(0);
+    writeShort(width);writeShort(height);
+    writeByte(0);
+
+    const pixels=frame.data;
+    const indexed=new Uint8Array(width*height);
+    for(let i=0;i<width*height;i++){
+      const r=pixels[i*4],g=pixels[i*4+1],b=pixels[i*4+2];
+      indexed[i]=findClosest(r,g,b,palette);
+    }
+
+    const minCodeSize=8;
+    writeByte(minCodeSize);
+    const lzwData=lzwEncode(minCodeSize,indexed);
+    let pos=0;
+    while(pos<lzwData.length){
+      const sz=Math.min(255,lzwData.length-pos);
+      writeByte(sz);
+      for(let j=0;j<sz;j++)buf.push(lzwData[pos+j]);
+      pos+=sz;
+    }
+    writeByte(0);
+
+    frameIdx++;
+    onProgress(frameIdx/frames.length);
+
+    if(frameIdx%3===0)setTimeout(processFrame,0);
+    else processFrame();
+  }
+  processFrame();
+}
+
+function buildPalette(pixels){
+  const palette=[];
+  for(let r=0;r<6;r++)
+    for(let g=0;g<6;g++)
+      for(let b=0;b<6;b++)
+        palette.push([r*51,g*51,b*51]);
+  for(let i=216;i<256;i++){
+    const v=Math.round((i-216)*6.375);
+    palette.push([v,v,v]);
+  }
+  return palette;
+}
+
+function findClosest(r,g,b,palette){
+  const ri=Math.round(r/51), gi=Math.round(g/51), bi=Math.round(b/51);
+  return Math.min(215, ri*36+gi*6+bi);
+}
+
+function lzwEncode(minCodeSize,pixels){
+  const clearCode=1<<minCodeSize;
+  const eoiCode=clearCode+1;
+  let codeSize=minCodeSize+1;
+  let nextCode=eoiCode+1;
+  const output=[];
+  let bitBuf=0,bitPos=0;
+
+  function writeBits(code,size){
+    bitBuf|=(code<<bitPos);
+    bitPos+=size;
+    while(bitPos>=8){
+      output.push(bitBuf&0xFF);
+      bitBuf>>=8;
+      bitPos-=8;
+    }
+  }
+
+  let dict=new Map();
+  for(let i=0;i<clearCode;i++)dict.set(String(i),i);
+
+  writeBits(clearCode,codeSize);
+
+  let cur=String(pixels[0]);
+  for(let i=1;i<pixels.length;i++){
+    const next=String(pixels[i]);
+    const combined=cur+','+next;
+    if(dict.has(combined)){
+      cur=combined;
+    } else {
+      writeBits(dict.get(cur),codeSize);
+      if(nextCode<4096){
+        dict.set(combined,nextCode++);
+        if(nextCode>=(1<<codeSize)&&codeSize<12)codeSize++;
+      } else {
+        writeBits(clearCode,codeSize);
+        dict=new Map();
+        for(let j=0;j<clearCode;j++)dict.set(String(j),j);
+        nextCode=eoiCode+1;
+        codeSize=minCodeSize+1;
+      }
+      cur=next;
+    }
+  }
+  writeBits(dict.get(cur),codeSize);
+  writeBits(eoiCode,codeSize);
+  if(bitPos>0)output.push(bitBuf&0xFF);
+  return output;
+}
+
+// ===== EVENTS =====
+const uz=document.getElementById('uploadZone'),fi=document.getElementById('fileInput');
+uz.addEventListener('click',()=>fi.click());
+fi.addEventListener('change',e=>{if(e.target.files[0])loadVideo(e.target.files[0]);});
+uz.addEventListener('dragover',e=>{e.preventDefault();uz.classList.add('dragover');});
+uz.addEventListener('dragleave',()=>uz.classList.remove('dragover'));
+uz.addEventListener('drop',e=>{e.preventDefault();uz.classList.remove('dragover');if(e.dataTransfer.files[0])loadVideo(e.dataTransfer.files[0]);});
+
+// Segmentation mode toggle
+document.querySelectorAll('.seg-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.seg-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    segMode=btn.dataset.seg;
+
+    const sam3Cfg=document.getElementById('sam3Config');
+    if(segMode==='sam3'){
+      sam3Cfg.classList.add('visible');
+      log('SAM2 모드 선택 — 씬 분석 + 브러쉬 드래그','ok');
+      if(!sam3Ready){
+        document.getElementById('statusText').textContent='SAM2: "씬 분석 시작" 클릭';
+      }
+    } else {
+      sam3Cfg.classList.remove('visible');
+      log('MediaPipe 모드 선택 — 실시간 세그멘테이션','ok');
+      // Initialize MediaPipe if not yet loaded
+      if(!modelReady&&!segmenter){
+        initModel();
+      }
+    }
+  });
+});
+
+// SAM2 analyze button (new interactive flow)
+document.getElementById('sam3AnalyzeBtn').addEventListener('click',()=>{
+  analyzeVideo();
+});
+
+// Legacy SAM2 process button (hidden, backward compat)
+document.getElementById('sam3ProcessBtn').addEventListener('click',()=>{
+  sam3ProcessFull();
+});
+
+// Brush mode: canvas mouse event handlers
+canvas.addEventListener('mousedown',(e)=>{
+  if(!sam3PointSelectMode)return;
+  if(e.button===0) handleBrushDown(e, 1);       // Left = foreground
+  else if(e.button===2) handleBrushDown(e, 0);  // Right = background
+});
+canvas.addEventListener('mousemove',(e)=>{
+  if(sam3IsBrushing) handleBrushMove(e);
+});
+canvas.addEventListener('mouseup',(e)=>{
+  if(sam3IsBrushing) handleBrushUp(e);
+});
+canvas.addEventListener('mouseleave',(e)=>{
+  if(sam3IsBrushing) handleBrushUp(e);
+});
+canvas.addEventListener('contextmenu',(e)=>{
+  if(sam3PointSelectMode) e.preventDefault();
+});
+
+// Brush size slider
+document.getElementById('ppBrushSize').addEventListener('input',(e)=>{
+  sam3BrushSize=parseInt(e.target.value);
+  document.getElementById('ppBrushVal').textContent=sam3BrushSize;
+});
+
+// Point panel buttons
+document.getElementById('ppUndoBtn').addEventListener('click',()=>undoLastStroke());
+document.getElementById('ppClearBtn').addEventListener('click',()=>clearAllPoints());
+document.getElementById('ppConfirmBtn').addEventListener('click',()=>confirmAndPropagate());
+
+// Play/Pause
+document.getElementById('playBtn').addEventListener('click',()=>{
+  if(segMode==='mediapipe'&&!modelReady)return;
+  if(segMode==='sam3'&&!sam3Ready){
+    log('SAM2 마스크가 아직 로드되지 않았습니다. 먼저 씬 분석을 완료하세요.','err');
+    return;
+  }
+
+  // Exit point select mode when playing
+  if(sam3PointSelectMode) exitPointSelectMode();
+
+  if(video.paused){
+    video.play();isPlaying=true;
+    document.getElementById('playIcon').setAttribute('points','6,4 6,20 10,20 10,4 14,4 14,20 18,20 18,4');
+    document.getElementById('statusDot').className=isRecording?'status-dot recording':'status-dot processing';
+    document.getElementById('statusText').textContent='처리 중...';
+    if(bgMusic.src&&bgMusic.paused)bgMusic.play().catch(()=>{});
+  }else{
+    video.pause();isPlaying=false;
+    document.getElementById('playIcon').setAttribute('points','5,3 19,12 5,21');
+    document.getElementById('statusDot').className='status-dot ready';
+    document.getElementById('statusText').textContent='일시정지';
+    if(!bgMusic.paused)bgMusic.pause();
+  }
+});
+
+// Timeline
+document.getElementById('timeline').addEventListener('click',e=>{
+  const r=e.currentTarget.getBoundingClientRect();
+  const pct=(e.clientX-r.left)/r.width;
+  video.currentTime=pct*video.duration;
+  if(bgMusic.src)bgMusic.currentTime=pct*bgMusic.duration||0;
+});
+
+video.addEventListener('ended',()=>{
+  isPlaying=false;
+  document.getElementById('playIcon').setAttribute('points','5,3 19,12 5,21');
+  document.getElementById('statusDot').className='status-dot ready';
+  document.getElementById('statusText').textContent='재생 완료';
+  if(!bgMusic.paused)bgMusic.pause();
+  if(isRecording)stopRecording();
+  if(gifRecording)stopGifRecording();
+});
+
+// Record video
+document.getElementById('recordBtn').addEventListener('click',()=>{
+  if(!isRecording)startRecording(); else stopRecording();
+});
+
+// Record GIF
+document.getElementById('gifBtn').addEventListener('click',()=>{
+  if(!gifRecording)startGifRecording(); else stopGifRecording();
+});
+
+// Capture frame
+document.getElementById('captureBtn').addEventListener('click',()=>{
+  const a=document.createElement('a');a.download='synthex_'+Date.now()+'.png';a.href=canvas.toDataURL('image/png');a.click();log('캡처 완료','ok');
+});
+
+// New video
+document.getElementById('newVideoBtn').addEventListener('click',()=>{
+  video.pause();video.src='';isPlaying=false;lastMask=null;frameCount=0;
+  pixelGrid=null;prevMaskSnap=null;
+  sam3Masks=[];sam3Ready=false;sam3JobId=null;sam3VideoFile=null;
+  sam3Scenes=[];sam3PointSelectMode=false;sam3SelectedFrame=null;sam3SelectedSceneIdx=null;
+  sam3FrameImage=null;sam3MaskImage=null;sam3Points=[];_pointSelectMapping=null;
+  sam3IsBrushing=false;sam3BrushPoints=[];sam3Strokes=[];sam3ProcessedScenes=new Set();
+  document.getElementById('sceneGrid').style.display='none';
+  document.getElementById('sceneGrid').innerHTML='';
+  document.getElementById('pointPanel').classList.remove('visible');
+  canvas.style.cursor='default';
+  if(isRecording)stopRecording();
+  if(gifRecording){gifRecording=false;clearInterval(gifInterval);}
+  if(animId)cancelAnimationFrame(animId);
+  bgMusic.pause();bgMusic.src='';
+  document.getElementById('musicInfo').style.display='none';
+  document.getElementById('musicPickBtn').style.display='';
+  document.getElementById('processSection').classList.remove('active');
+  document.getElementById('uploadSection').classList.remove('hidden');
+  document.getElementById('playIcon').setAttribute('points','5,3 19,12 5,21');
+  document.getElementById('sam3Status').classList.remove('visible');
+  document.getElementById('sam3ProgressFill').style.width='0%';
+});
+
+// Aspect ratio
+document.querySelectorAll('.ar-btn:not(.res-btn)').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.ar-btn:not(.res-btn)').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.ar=btn.dataset.ar;
+    resizeCanvas();
+  });
+});
+
+// Resolution
+document.querySelectorAll('.res-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.res-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.res=parseFloat(btn.dataset.res);
+    resizeCanvas();
+    log(`해상도: ${S.res}x → ${canvas.width}×${canvas.height}`,'ok');
+  });
+});
+
+// Render mode
+document.querySelectorAll('.render-mode-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.render-mode-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.renderMode=btn.dataset.rm;
+  });
+});
+
+// Sliders
+const sliders=[
+  ['rPixel','vPixel','pixel',v=>v,v=>{initPixelGrid(canvas.width,canvas.height,v);}],
+  ['rDark','vDark','dark',v=>v],
+  ['rPop','vPop','pop',v=>v],
+  ['rDensity','vDensity','density',v=>v],
+  ['rOverlay','vOverlay','overlay',v=>v,()=>genOverlays(canvas.width,canvas.height)],
+  ['rPanels','vPanels','panels',v=>v,()=>genOverlays(canvas.width,canvas.height)],
+  ['rLime','vLime','lime',v=>v],
+];
+sliders.forEach(([rid,vid,key,fmt,cb])=>{
+  document.getElementById(rid).addEventListener('input',e=>{
+    S[key]=+e.target.value;
+    document.getElementById(vid).textContent=fmt(S[key]);
+    if(cb)cb(S[key]);
+  });
+});
+
+// Color Filter controls
+document.querySelectorAll('.filter-mode-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.filter-mode-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.filterMode=btn.dataset.fm;
+    const ctrl=document.getElementById('filterControls');
+    const c2Row=document.getElementById('filterColor2Row');
+    const dirRow=document.getElementById('filterDirRow');
+    if(S.filterMode==='off'){
+      ctrl.style.display='none';
+    } else {
+      ctrl.style.display='block';
+      c2Row.style.display=S.filterMode==='gradient'?'flex':'none';
+      dirRow.style.display=S.filterMode==='gradient'?'flex':'none';
+    }
+  });
+});
+document.getElementById('filterColor1').addEventListener('input',e=>{S.filterColor1=e.target.value;});
+document.getElementById('filterColor2').addEventListener('input',e=>{S.filterColor2=e.target.value;});
+document.getElementById('rFilterAlpha').addEventListener('input',e=>{
+  S.filterAlpha=+e.target.value;
+  document.getElementById('vFilterAlpha').textContent=S.filterAlpha;
+});
+document.querySelectorAll('.filter-dir-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.filter-dir-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.filterDir=btn.dataset.fd;
+  });
+});
+document.querySelectorAll('.filter-target-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.filter-target-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    S.filterTarget=btn.dataset.ft;
+  });
+});
+document.getElementById('filterBlend').addEventListener('change',e=>{S.filterBlend=e.target.value;});
+
+// Video volume
+document.getElementById('rVideoVol').addEventListener('input',e=>{
+  S.videoVol=+e.target.value;
+  video.volume=S.videoVol/100;
+  document.getElementById('vVideoVol').textContent=S.videoVol;
+});
+
+// Colors
+document.getElementById('bgColor').addEventListener('input',e=>{S.bg=e.target.value;});
+document.getElementById('accentColor').addEventListener('input',e=>{
+  S.accent=e.target.value;
+  document.documentElement.style.setProperty('--accent',e.target.value);
+});
+
+// Music (BGM)
+const musicInput=document.getElementById('musicInput');
+document.getElementById('musicPickBtn').addEventListener('click',()=>musicInput.click());
+musicInput.addEventListener('change',e=>{
+  const f=e.target.files[0];
+  if(!f)return;
+  bgMusic.src=URL.createObjectURL(f);
+  document.getElementById('musicName').textContent=f.name;
+  document.getElementById('musicInfo').style.display='';
+  document.getElementById('musicPickBtn').style.display='none';
+  log('배경음악 로드: '+f.name,'ok');
+});
+
+document.getElementById('musicPlayBtn').addEventListener('click',()=>{
+  if(bgMusic.paused){bgMusic.play().catch(()=>{});document.getElementById('musicPlayBtn').textContent='⏸';}
+  else{bgMusic.pause();document.getElementById('musicPlayBtn').textContent='▶';}
+});
+
+document.getElementById('rVol')?.addEventListener('input',e=>{
+  const v=+e.target.value;
+  bgMusic.volume=v/100;
+  document.getElementById('vVol').textContent=v;
+});
+
+document.getElementById('removeMusic').addEventListener('click',()=>{
+  bgMusic.pause();bgMusic.src='';
+  document.getElementById('musicInfo').style.display='none';
+  document.getElementById('musicPickBtn').style.display='';
+  log('배경음악 제거');
+});
+
+// Reset
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  S={renderMode:'pixel',pixel:12,dark:30,pop:8,density:60,overlay:5,panels:4,lime:3,bg:'#c0c0c0',accent:'#c8ff00',ar:'9:16',res:1,videoVol:80,filterMode:'off',filterColor1:'#ff0066',filterColor2:'#0066ff',filterDir:'vertical',filterAlpha:30,filterTarget:'person',filterBlend:'overlay'};
+  video.volume=0.8;
+  document.getElementById('rPixel').value=12;document.getElementById('vPixel').textContent='12';
+  document.getElementById('rDark').value=30;document.getElementById('vDark').textContent='30';
+  document.getElementById('rPop').value=8;document.getElementById('vPop').textContent='8';
+  document.getElementById('rDensity').value=60;document.getElementById('vDensity').textContent='60';
+  document.getElementById('rOverlay').value=5;document.getElementById('vOverlay').textContent='5';
+  document.getElementById('rPanels').value=4;document.getElementById('vPanels').textContent='4';
+  document.getElementById('rLime').value=3;document.getElementById('vLime').textContent='3';
+  document.getElementById('rVideoVol').value=80;document.getElementById('vVideoVol').textContent='80';
+  document.getElementById('bgColor').value='#c0c0c0';
+  document.getElementById('accentColor').value='#c8ff00';
+  document.documentElement.style.setProperty('--accent','#c8ff00');
+  document.querySelectorAll('.render-mode-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelector('[data-rm="pixel"]').classList.add('active');
+  document.querySelectorAll('.ar-btn:not(.res-btn)').forEach(b=>b.classList.remove('active'));
+  document.querySelector('[data-ar="9:16"]').classList.add('active');
+  document.querySelectorAll('.res-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelector('[data-res="1"]').classList.add('active');
+  resizeCanvas();
+  log('리셋 완료','ok');
+});
+
+})();
+</script>
+</body>
+</html>
