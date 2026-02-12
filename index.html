@@ -2030,7 +2030,14 @@ function startRecording(){
     log('오디오 캡처 실패, 영상만 녹화','err');
   }
 
-  const mimeTypes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  const mimeTypes=[
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4;codecs=avc1',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm'
+  ];
   let mimeType=mimeTypes.find(m=>MediaRecorder.isTypeSupported(m))||'video/webm';
 
   mediaRecorder=new MediaRecorder(combinedStream,{mimeType,videoBitsPerSecond:12000000});
@@ -2040,7 +2047,9 @@ function startRecording(){
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
     a.href=url;
-    a.download='synthex_'+Date.now()+(mimeType.includes('mp4')?'.mp4':'.webm');
+    const ext=mimeType.includes('mp4')?'.mp4':'.webm';
+    a.download='synthex_'+Date.now()+ext;
+    if(ext==='.webm')log('MP4 미지원 브라우저 — WebM으로 저장됨','err');
     a.click();
     URL.revokeObjectURL(url);
     log('영상 다운로드 완료! ('+Math.round(blob.size/1024/1024)+'MB)','ok');
